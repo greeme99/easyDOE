@@ -65,7 +65,7 @@ easyDOE/
 ## 빠른 시작 (Quick Start)
 
 ### 1. Windows 원클릭 실행 (프론트엔드)
-루트 디렉토리의 `easyDOE.bat`를 실행하면 의존성 확인 후 Vite 개발 서버를 시작하고 Chrome으로 앱(`http://localhost:5173/DOE/doe/`)을 엽니다.
+루트 디렉토리의 `easyDOE.bat`를 실행하면 의존성 확인 후 Vite 개발 서버를 시작하고 Chrome으로 앱(`http://localhost:5173/easyDOE/`)을 엽니다.
 
 ```powershell
 .\easyDOE.bat
@@ -79,7 +79,7 @@ cd app
 npm install
 npm run dev
 ```
-- 접속 URL: `http://localhost:5173/DOE/doe/`
+- 접속 URL: `http://localhost:5173/easyDOE/`
 - 프로덕션 빌드: `npm run build` (`app/dist/` 생성)
 
 #### Backend (`backend/`)

@@ -163,17 +163,9 @@ export default function App() {
               DOE
             </div>
             <div>
-              <h1 className="text-base md:text-lg font-bold text-[#4555a2] leading-tight">
+              <h1 className="text-[1.3rem] md:text-[1.4625rem] font-bold text-[#4555a2] leading-tight">
                 현장에서 쉽게 즉시 사용하는 easyDOE
               </h1>
-              <div className="text-xs text-[#64748b]">
-                {project.name}_{project.revision || 1}차.doe.json ·{' '}
-                {isDirty ? (
-                  <span className="text-[#4555a2] font-semibold">변경 사항 있음 · 실험 저장 필요</span>
-                ) : (
-                  <span className="text-[#05b169]">저장 완료</span>
-                )}
-              </div>
             </div>
           </div>
 

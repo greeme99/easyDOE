@@ -17,7 +17,7 @@ if errorlevel 1 (
 )
 
 set "APP_DIR=%~dp0app"
-set "URL=http://localhost:5173/DOE/doe/"
+set "URL=http://localhost:5173/easyDOE/"
 
 if not exist "%APP_DIR%\package.json" (
     echo [ERROR] Cannot find %APP_DIR%\package.json

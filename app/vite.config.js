@@ -8,5 +8,5 @@ export default defineConfig({
     tailwindcss(),
     react()
   ],
-  base: '/DOE/doe/',
+  base: '/easyDOE/',
 })

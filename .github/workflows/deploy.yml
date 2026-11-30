@@ -36,20 +36,9 @@ jobs:
 
       - name: Prepare deploy structure
         run: |
-          mkdir -p deploy/doe
-          cp -r app/dist/. deploy/doe/
+          mkdir -p deploy
+          cp -r app/dist/. deploy/
           touch deploy/.nojekyll
-          cat > deploy/index.html << 'EOF'
-          <!DOCTYPE html>
-          <html>
-          <head>
-            <meta charset="UTF-8">
-            <meta http-equiv="refresh" content="0;url=/DOE/doe/">
-            <script>window.location.replace('/DOE/doe/');</script>
-          </head>
-          <body></body>
-          </html>
-          EOF
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
