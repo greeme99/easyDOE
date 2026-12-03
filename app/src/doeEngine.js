@@ -505,6 +505,29 @@ function buildUncodedCoefficients(factors, interceptCoded, activeTerms) {
   return coeffMap;
 }
 
+// 순차 풀링 이력을 누적 모형으로 다시 계산해 단계별 오차 DF·SS, S, R²(수정)을 돌려준다.
+// (저장된 이력에 일부 값이 없어도 화면·보고서가 같은 값을 표시하도록)
+export function buildPoolingSteps({ factors, runs, history = [], alpha = 0.05 }) {
+  let before = analyzeDOE({ factors, runs, pooledKeys: [], alpha });
+  return history.map((h, i) => {
+    const after = analyzeDOE({ factors, runs, pooledKeys: history.slice(0, i + 1).map(x => x.term), alpha });
+    const prevTerm = before?.termResults.find(t => t.key === h.term);
+    const row = {
+      round: h.round ?? i + 1,
+      term: h.term,
+      pBefore: h.pBefore ?? prevTerm?.pVal ?? null,
+      dfBefore: before?.errorDF ?? h.dfBefore,
+      dfAfter: after?.errorDF ?? h.dfAfter,
+      ssBefore: before?.errorSS ?? null,
+      ssAfter: after?.errorSS ?? null,
+      sAfter: after?.s ?? h.sAfter ?? null,
+      r2AdjAfter: after?.r2Adj ?? h.r2AdjAfter ?? null,
+    };
+    before = after;
+    return row;
+  });
+}
+
 export function predictFromModel(analysis, codedInputs) {
   if (!analysis) return 0;
   let yHat = analysis.factMean;
@@ -549,6 +572,17 @@ export function predictionIntervals(analysis, codedInputs) {
 // ==========================================
 // 4. Response Optimizer
 // ==========================================
+// 단일 반응 만족도 d (0~1). optimizeResponse 내부 계산과 같은 식.
+export function computeDesirability(y, { goal = 'target', targetVal = 0, lowerBound = 0, upperBound = 1, weight = 1 } = {}) {
+  if (!Number.isFinite(y)) return null;
+  const w = Math.max(0.1, Number(weight) || 1);
+  const L = Number(lowerBound), U = Number(upperBound), T = Number(targetVal);
+  if (goal === 'maximize') return y <= L ? 0 : y >= U ? 1 : Math.pow((y - L) / Math.max(1e-9, U - L), w);
+  if (goal === 'minimize') return y >= U ? 0 : y <= L ? 1 : Math.pow((U - y) / Math.max(1e-9, U - L), w);
+  if (y < L || y > U) return 0;
+  return y <= T ? Math.pow((y - L) / Math.max(1e-9, T - L), w) : Math.pow((U - y) / Math.max(1e-9, U - T), w);
+}
+
 export function optimizeResponse({
   factors,
   analysis,

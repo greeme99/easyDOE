@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ArrowLeft, ArrowRight, Zap, RotateCcw, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react';
-import { codedToActualVal, optimizeResponse, predictFromModel, predictionIntervals } from '../doeEngine';
+import { codedToActualVal, optimizeResponse, predictionIntervals, computeDesirability, predictFromModel } from '../doeEngine';
+import { ResponseProfileSvg } from './SvgCharts';
 
 export default function Step08Optimizer({ project, updateProject, reducedAnalysis, onPrev, onNext }) {
   const { design, optimizer } = project;
@@ -52,6 +53,21 @@ export default function Step08Optimizer({ project, updateProject, reducedAnalysi
   };
 
   const diffFromTarget = optimizer.goal === 'target' ? intervals.yHat - optimizer.targetVal : 0;
+  const currentD = computeDesirability(intervals.yHat, optimizer);
+  // 조건별 예측 반응 그래프: 모든 인자 그래프가 같은 Y축을 쓰도록 전체 범위를 계산
+  const profileRange = (() => {
+    const vals = [];
+    design.factors.forEach((f, i) => {
+      for (let x = -1; x <= 1.0001; x += 0.25) {
+        const c = [...currentCoded];
+        c[i] = x;
+        vals.push(predictFromModel(reducedAnalysis, c));
+      }
+    });
+    if (optimizer.goal === 'target' && Number.isFinite(optimizer.targetVal)) vals.push(optimizer.targetVal);
+    const lo = Math.min(...vals), hi = Math.max(...vals), pad = Math.max(hi - lo, 1e-6) * 0.15;
+    return [lo - pad, hi + pad];
+  })();
 
   return (
     <div>
@@ -141,7 +157,7 @@ export default function Step08Optimizer({ project, updateProject, reducedAnalysi
 
       {/* Best Auto Solution Callout */}
       {autoResult && (
-        <div className="doe-card bg-gradient-to-br from-[#4555a2] to-[#2b3b84] text-[#ffffff] border-transparent">
+        <div className="doe-card text-[#ffffff] border-transparent" style={{ background: 'linear-gradient(135deg, #4555a2 0%, #2b3b84 100%)' }}>
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-white/20">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-[#dbeafe]">OPTIMAL SOLUTION · 자동 탐색 최적 조건</span>
@@ -283,6 +299,26 @@ export default function Step08Optimizer({ project, updateProject, reducedAnalysi
           </div>
         </div>
 
+        {/* 조건별 예측 반응 그래프 (Prediction Profiler) */}
+        <div className="mb-5">
+          <h4 className="font-semibold text-sm text-[#1e293b] mb-1">조건별 예측 반응 그래프</h4>
+          <p className="text-xs text-[#64748b] mb-3">다른 인자는 현재 설정값에 고정하고 한 인자만 저수준→고수준으로 바꿀 때의 예측 반응입니다. 초록 점이 현재 조건, 빨간 점선이 목표값입니다.</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {design.factors.map((f, idx) => (
+              <ResponseProfileSvg
+                key={f.symbol}
+                factor={f}
+                index={idx}
+                analysis={reducedAnalysis}
+                coded={currentCoded}
+                target={optimizer.goal === 'target' ? optimizer.targetVal : null}
+                yRange={profileRange}
+                unit={design.responseUnit}
+              />
+            ))}
+          </div>
+        </div>
+
         {/* Side-by-Side Comparison Table */}
         {autoResult && (
           <div className="doe-table-wrap mb-4">
@@ -295,6 +331,7 @@ export default function Step08Optimizer({ project, updateProject, reducedAnalysi
                     <th key={f.symbol}>{f.symbol} ({f.name})</th>
                   ))}
                   <th>목표 편차</th>
+                  <th>만족도 d</th>
                 </tr>
               </thead>
               <tbody>
@@ -307,8 +344,9 @@ export default function Step08Optimizer({ project, updateProject, reducedAnalysi
                     </td>
                   ))}
                   <td className="font-mono-num font-semibold">
-                    {(autoResult.yHat - optimizer.targetVal).toFixed(2)}
+                    {optimizer.goal === 'target' ? (autoResult.yHat - optimizer.targetVal).toFixed(2) : '-'}
                   </td>
+                  <td className="font-mono-num font-semibold">{autoResult.desirability.toFixed(3)}</td>
                 </tr>
                 <tr>
                   <td className="font-semibold text-left">현재 시뮬레이터 조절치</td>
@@ -319,8 +357,9 @@ export default function Step08Optimizer({ project, updateProject, reducedAnalysi
                     </td>
                   ))}
                   <td className="font-mono-num font-semibold">
-                    {diffFromTarget >= 0 ? '+' : ''}{diffFromTarget.toFixed(2)}
+                    {optimizer.goal === 'target' ? `${diffFromTarget >= 0 ? '+' : ''}${diffFromTarget.toFixed(2)}` : '-'}
                   </td>
+                  <td className="font-mono-num font-semibold">{currentD !== null ? currentD.toFixed(3) : '-'}</td>
                 </tr>
               </tbody>
             </table>

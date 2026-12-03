@@ -1,7 +1,7 @@
 import React, { useRef, useState, useMemo } from 'react';
 import * as XLSX from 'xlsx';
 import { Upload, ArrowLeft, ArrowRight, CheckCircle2, AlertCircle, Trash2, ChevronDown, ChevronUp } from 'lucide-react';
-import { codedToActualVal, predictFromModel, oneSampleTTest, andersonDarlingTest } from '../doeEngine';
+import { codedToActualVal, predictFromModel, oneSampleTTest, andersonDarlingTest, tCriticalTwoSided } from '../doeEngine';
 import { ConfirmationChartsSvg, ConfirmationHistogramSvg, NormalProbSvg } from './SvgCharts';
 
 export default function Step09Confirmation({ project, updateProject, reducedAnalysis, onPrev, onNext }) {
@@ -35,6 +35,11 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
   }, [validValues, predictedY, confirmation.alternative, confirmation.alpha]);
 
   const adResult = useMemo(() => andersonDarlingTest(validValues), [validValues]);
+  const alpha = confirmation.alpha || 0.05;
+  const alternative = confirmation.alternative || 'two-sided';
+  const altSign = { 'two-sided': '≠', greater: '>', less: '<' }[alternative];
+  const altWord = { 'two-sided': '다르다는', greater: '크다는', less: '작다는' }[alternative];
+  const tCrit = tResult ? tCriticalTwoSided(0.05, tResult.df) : null;
 
   const updateConf = (patch) => updateProject({ confirmation: { ...confirmation, ...patch } });
 
@@ -272,10 +277,20 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
             <div>
               <h3 className="font-editorial text-lg text-[#1e293b]">가설검정 (1표본 t-검정) 결과</h3>
               <p className="text-xs text-[#64748b]">
-                귀무가설 H₀: μ = {predictedY.toFixed(2)} vs 대립가설 H₁: μ ≠ {predictedY.toFixed(2)} (유의수준 α = {tResult.alpha * 100}%)
+                귀무가설 H₀: μ = {predictedY.toFixed(2)} vs 대립가설 H₁: μ {altSign} {predictedY.toFixed(2)} (유의수준 α = {+(alpha * 100).toFixed(1)}%)
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-[#64748b]">유의수준:</span>
+              <select
+                value={alpha}
+                onChange={e => updateConf({ alpha: parseFloat(e.target.value) })}
+                className="doe-input text-xs py-1.5"
+              >
+                <option value={0.01}>α = 0.01</option>
+                <option value={0.05}>α = 0.05</option>
+                <option value={0.1}>α = 0.10</option>
+              </select>
               <span className="text-xs font-semibold text-[#64748b]">검정 방향:</span>
               <select
                 value={confirmation.alternative || 'two-sided'}
@@ -287,6 +302,25 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
                 <option value="less">단측검정 (&lt;)</option>
               </select>
             </div>
+          </div>
+
+          {/* 검정 방법 선택 (현재 1표본 t검정 지원) */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mb-4">
+            {[
+              { name: '1표본 t검정', desc: '계량형 · 평균과 기준값 비교', on: true },
+              { name: '2표본 t검정', desc: '계량형 · 두 집단 평균 비교' },
+              { name: '1표본 비율 검정', desc: '계수형 · 비율과 기준값 비교' },
+              { name: '2표본 비율 검정', desc: '계수형 · 두 집단 비율 비교' },
+            ].map(t => (
+              <div
+                key={t.name}
+                aria-disabled={!t.on}
+                className={`p-3 rounded-xl border text-xs ${t.on ? 'border-[#4555a2] bg-[#eef1fb] text-[#1e293b]' : 'border-[#e2e8f0] bg-[#f8fafc] text-[#94a3b8]'}`}
+              >
+                <div className="font-semibold text-sm">{t.name}{!t.on && <span className="ml-1 text-[10px] font-normal">(추후 지원)</span>}</div>
+                <div>{t.desc}</div>
+              </div>
+            ))}
           </div>
 
           <div className="doe-table-wrap mb-4">
@@ -334,8 +368,8 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
             </h4>
             <p className="text-xs text-[#1e293b] leading-relaxed">
               {!tResult.rejectH0
-                ? `P-value = ${tResult.pVal.toFixed(4)} > 0.05 이므로 유의수준 5%에서 귀무가설 H₀를 기각하지 못합니다. 즉, 모형의 예측치(Ŷ = ${predictedY.toFixed(2)})와 실제 공정 재현 실측 평균(X̄ = ${tResult.mean.toFixed(2)}) 간에 통계적으로 유의한 차이가 없습니다. 최적 조건의 재현성이 완벽히 검증되었습니다.`
-                : `P-value = ${tResult.pVal.toFixed(4)} ≤ 0.05 이므로 귀무가설 H₀가 기각되었습니다. 모형 예측치와 실측 결과 사이에 통계적 유의차(편차 = ${(tResult.mean - predictedY).toFixed(2)})가 존재하므로 공정 산포나 외부 환경 인자를 재검토하세요.`}
+                ? `P-value = ${tResult.pVal.toFixed(4)} ≥ α = ${alpha} 이므로 귀무가설 H₀를 기각하지 못합니다. 재현 실측 평균(X̄ = ${tResult.mean.toFixed(2)})이 모형 예측치(Ŷ = ${predictedY.toFixed(2)})와 ${altWord} 통계적 근거가 충분하지 않으므로, 최적 조건의 예측이 현장에서 재현된 것으로 판단합니다.`
+                : `P-value = ${tResult.pVal.toFixed(4)} < α = ${alpha} 이므로 귀무가설 H₀를 기각합니다. 재현 실측 평균이 모형 예측치와 ${altWord} 통계적 근거가 있습니다(편차 = ${(tResult.mean - predictedY).toFixed(2)}). 모형에 빠진 인자, 공정 조건 차이, 측정 시스템을 점검하세요.`}
             </p>
           </div>
 
@@ -349,8 +383,8 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
               <div className="mt-3 p-4 rounded-2xl bg-[#f8fafc] border border-[#e2e8f0] text-xs space-y-2 font-mono-num text-[#475569]">
                 <div>1. 평균 표준오차: SE = S / √N = {tResult.sd.toFixed(4)} / √{tResult.n} = {tResult.se.toFixed(4)}</div>
                 <div>2. t-통계량: T = (X̄ − μ₀) / SE = ({tResult.mean.toFixed(4)} − {predictedY.toFixed(4)}) / {tResult.se.toFixed(4)} = {tResult.tStat.toFixed(4)}</div>
-                <div>3. 자유도 DF = N − 1 = {tResult.df}, 양측 임계값 t_crit(0.025, {tResult.df}) = ±{tResult.tCrit.toFixed(3)}</div>
-                <div>4. 실측 평균 95% 신뢰구간: X̄ ± t_crit × SE = {tResult.mean.toFixed(3)} ± {tResult.tCrit.toFixed(3)} × {tResult.se.toFixed(3)} = [{tResult.ciLow.toFixed(3)}, {tResult.ciHigh.toFixed(3)}]</div>
+                <div>3. 자유도 DF = N − 1 = {tResult.df}, 양측 임계값 t_crit(0.025, {tResult.df}) = ±{tCrit.toFixed(3)}</div>
+                <div>4. 실측 평균 95% 신뢰구간: X̄ ± t_crit × SE = {tResult.mean.toFixed(3)} ± {tCrit.toFixed(3)} × {tResult.se.toFixed(3)} = [{tResult.ciLow.toFixed(3)}, {tResult.ciHigh.toFixed(3)}]</div>
                 {adResult && (
                   <div className="pt-2 border-t border-[#e2e8f0]">
                     5. Anderson-Darling 정규성 검정: AD = {adResult.ad.toFixed(4)}, P-value = {adResult.pVal.toFixed(4)}
@@ -361,11 +395,24 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
             )}
           </div>
 
-          {/* Confirmation Charts */}
+          {/* 예측값과 재현 실험 결과 비교 */}
+          <h4 className="font-semibold text-sm text-[#1e293b] mb-2">예측값과 재현 실험 결과 비교</h4>
           <ConfirmationChartsSvg values={validValues} mu0={predictedY} tResult={tResult} />
 
-          <div className="mt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
             <ConfirmationHistogramSvg values={validValues} mu0={predictedY} />
+            <div>
+              <NormalProbSvg
+                points={validValues.map(v => ({ val: v, sig: false }))}
+                title="재현 측정값 정규확률도"
+                xLabel={`${design.responseName}${design.responseUnit ? ` (${design.responseUnit})` : ''}`}
+              />
+              <div className={`mt-2 text-xs px-3 py-2 rounded-xl ${!adResult || adResult.pVal >= 0.05 ? 'bg-[#f1f5f9] text-[#334155]' : 'bg-red-50 text-[#b91c1c]'}`}>
+                {adResult
+                  ? `Anderson-Darling AD = ${adResult.ad.toFixed(3)}, P = ${adResult.pVal.toFixed(3)} → ${adResult.pVal >= 0.05 ? '정규분포 가정 충족 (t검정 적용 적절)' : '정규성 의심: 이상치 확인 또는 비모수 검정 고려'}`
+                  : '측정값이 5개 미만이어서 정규성 검정을 생략했습니다.'}
+              </div>
+            </div>
           </div>
 
           <div className="flex justify-between mt-6 pt-4 border-t border-[#e2e8f0]">

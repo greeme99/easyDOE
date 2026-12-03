@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
-import { ArrowLeft, ArrowRight, RotateCcw, Layers, ChevronDown, ChevronUp } from 'lucide-react';
-import { analyzeDOE } from '../doeEngine';
+import { ArrowLeft, ArrowRight, RotateCcw, Layers } from 'lucide-react';
+import { analyzeDOE, buildPoolingSteps } from '../doeEngine';
 import { formatCodedEquation } from './Step04FullModel';
 
 export default function Step05ReducedModel({ project, updateProject, reducedAnalysis, onPrev, onNext }) {
   const [selectedToPool, setSelectedToPool] = useState('');
-  const [showHistory, setShowHistory] = useState(false);
 
   if (!reducedAnalysis) {
     return (
@@ -17,6 +16,13 @@ export default function Step05ReducedModel({ project, updateProject, reducedAnal
   }
 
   const { design, pooledKeys, poolingHistory = [], alpha } = project;
+  // 이력 없이 풀링 항만 저장된 프로젝트(샘플 등)는 풀링 순서대로 과정을 재구성한다.
+  const poolingSteps = buildPoolingSteps({
+    factors: design.factors,
+    runs: project.runs,
+    history: poolingHistory.length ? poolingHistory : pooledKeys.map(term => ({ term })),
+    alpha,
+  });
 
   const handlePoolOne = () => {
     if (!selectedToPool || pooledKeys.includes(selectedToPool)) return;
@@ -176,6 +182,44 @@ export default function Step05ReducedModel({ project, updateProject, reducedAnal
         </div>
       </div>
 
+      {/* 순차 풀링 과정 (항상 표시) */}
+      <div className="doe-card">
+        <h3 className="font-editorial text-lg text-[#1e293b] mb-1">순차 풀링 과정</h3>
+        <p className="text-xs text-[#64748b] mb-3">항을 1개씩 오차에 합칠 때마다 오차 자유도·제곱합과 모형 적합도가 어떻게 바뀌는지 보여줍니다.</p>
+        <div className="doe-table-wrap">
+          <table className="doe-table">
+            <thead>
+              <tr>
+                <th>차수</th>
+                <th>풀링한 항</th>
+                <th>풀링 직전 P</th>
+                <th>오차 DF 변화</th>
+                <th>오차 SS 변화</th>
+                <th>풀링 후 S</th>
+                <th>R-제곱(수정)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {poolingSteps.length === 0 ? (
+                <tr><td colSpan={7} className="text-[#64748b]">아직 순차 풀링 이력이 없습니다. 위 표에서 P값이 가장 큰 고차 교호작용부터 1개씩 풀링하세요.</td></tr>
+              ) : (
+                poolingSteps.map(h => (
+                  <tr key={h.round}>
+                    <td className="font-mono-num">{h.round}차</td>
+                    <td className="font-bold text-[#4555a2]">{h.term}</td>
+                    <td className="font-mono-num">{h.pBefore !== null ? h.pBefore.toFixed(4) : '-'}</td>
+                    <td className="font-mono-num">{h.dfBefore} → {h.dfAfter}</td>
+                    <td className="font-mono-num">{h.ssBefore !== null ? h.ssBefore.toFixed(3) : '-'} → {h.ssAfter !== null ? h.ssAfter.toFixed(3) : '-'}</td>
+                    <td className="font-mono-num">{h.sAfter !== null ? h.sAfter.toFixed(4) : '-'}</td>
+                    <td className="font-mono-num">{h.r2AdjAfter !== null ? `${h.r2AdjAfter.toFixed(2)}%` : '-'}</td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       {/* ANOVA with Lack of Fit */}
       <div className="doe-card">
         <h3 className="font-editorial text-lg text-[#1e293b] mb-3">ANOVA (분산분석표 · 축소 모형)</h3>
@@ -246,48 +290,6 @@ export default function Step05ReducedModel({ project, updateProject, reducedAnal
           <strong>축소 모형 회귀식:</strong>{' '}
           <code className="font-mono-num text-xs md:text-sm">{formatCodedEquation(reducedAnalysis, design.responseName)}</code>
         </div>
-
-        {/* Pooling History */}
-        <button
-          onClick={() => setShowHistory(v => !v)}
-          className="doe-btn doe-btn-secondary text-xs mb-3"
-        >
-          {showHistory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          이전 결과 보기 및 순차 풀링 과정 ({poolingHistory.length}건)
-        </button>
-
-        {showHistory && (
-          <div className="doe-table-wrap mb-4">
-            <table className="doe-table">
-              <thead>
-                <tr>
-                  <th>차수</th>
-                  <th>풀링한 항</th>
-                  <th>풀링 직전 P</th>
-                  <th>오차 DF 변화</th>
-                  <th>풀링 후 S</th>
-                  <th>R-제곱(수정)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {poolingHistory.length === 0 ? (
-                  <tr><td colSpan={6} className="text-[#64748b]">아직 순차 풀링 이력이 없습니다.</td></tr>
-                ) : (
-                  poolingHistory.map(h => (
-                    <tr key={h.round}>
-                      <td className="font-mono-num">{h.round}차</td>
-                      <td className="font-bold text-[#4555a2]">{h.term}</td>
-                      <td className="font-mono-num">{h.pBefore !== null ? h.pBefore.toFixed(4) : '-'}</td>
-                      <td className="font-mono-num">{h.dfBefore} → {h.dfAfter}</td>
-                      <td className="font-mono-num">{h.sAfter !== undefined ? h.sAfter.toFixed(4) : '-'}</td>
-                      <td className="font-mono-num">{h.r2AdjAfter !== undefined ? `${h.r2AdjAfter.toFixed(2)}%` : '-'}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        )}
 
         <div className="flex justify-between mt-4 pt-4 border-t border-[#e2e8f0]">
           <button onClick={onPrev} className="doe-btn doe-btn-secondary"><ArrowLeft size={16} /> 이전 단계 · 통계 분석</button>
