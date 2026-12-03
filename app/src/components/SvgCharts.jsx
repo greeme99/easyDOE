@@ -1,5 +1,5 @@
 import React from 'react';
-import { probit } from '../doeEngine';
+import { probit, predictFromModel, codedToActualVal } from '../doeEngine';
 
 const C = {
   brand: '#4555a2',       // User's provided slate indigo/blue
@@ -506,15 +506,26 @@ export function ConfirmationHistogramSvg({ values, mu0 }) {
   });
   const maxC = Math.max(1, ...counts);
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  const sd = Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / Math.max(1, values.length - 1));
   const xPx = v => padL + ((v - minV) / span) * (W - padL - padR);
+  // 정규분포 곡선: 기대 빈도 = n · 구간폭 · pdf(x)
+  const curveH = sd > 0 ? (values.length * binW) / (sd * Math.sqrt(2 * Math.PI)) : 0;
+  const yScale = (H - padT - padB) / Math.max(maxC, curveH);
+  const curve = sd > 0
+    ? Array.from({ length: 61 }, (_, i) => {
+      const x = minV + (span * i) / 60;
+      const yv = curveH * Math.exp(-0.5 * ((x - mean) / sd) ** 2);
+      return `${xPx(x)},${H - padB - yv * yScale}`;
+    }).join(' ')
+    : '';
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto bg-white rounded-2xl border border-[#e2e8f0]">
-      <text x={W / 2} y={18} textAnchor="middle" fontSize="11.5" fontWeight="600" fill={C.brand}>재현 실험 측정값 히스토그램</text>
+      <text x={W / 2} y={18} textAnchor="middle" fontSize="11.5" fontWeight="600" fill={C.brand}>재현 실험 측정값 히스토그램 · 정규분포 곡선</text>
       <line x1={padL} y1={H - padB} x2={W - padR} y2={H - padB} stroke={C.grid} />
       {counts.map((c, idx) => {
         const bw = (W - padL - padR) / bins;
-        const bh = (c / maxC) * (H - padT - padB);
+        const bh = c * yScale;
         const x = padL + idx * bw + 3;
         const y = H - padB - bh;
         return (
@@ -526,6 +537,7 @@ export function ConfirmationHistogramSvg({ values, mu0 }) {
           </g>
         );
       })}
+      {curve && <polyline points={curve} fill="none" stroke={C.ink} strokeWidth="1.5" />}
       <line x1={xPx(mu0)} y1={padT} x2={xPx(mu0)} y2={H - padB} stroke={C.down} strokeWidth="1.8" strokeDasharray="4 3" />
       <line x1={xPx(mean)} y1={padT} x2={xPx(mean)} y2={H - padB} stroke={C.up} strokeWidth="1.8" />
       <text x={W - padR} y={H - 6} textAnchor="end" fontSize="9" fill={C.ink}>
@@ -533,5 +545,71 @@ export function ConfirmationHistogramSvg({ values, mu0 }) {
         <tspan dx="8" fill={C.up}>— 평균={mean.toFixed(2)}</tspan>
       </text>
     </svg>
+  );
+}
+
+// 8. Response Profile (조건별 예측 반응 그래프) — 다른 인자는 현재 설정에 고정하고 한 인자만 −1~+1 로 움직인다.
+export function ResponseProfileSvg({ factor, index, analysis, coded, target = null, bounds = null, yRange = null, unit = '' }) {
+  if (!analysis || !factor) return null;
+  const W = 300, H = 210, padL = 46, padR = 14, padT = 30, padB = 40;
+  const isCat = factor.type === 'categorical';
+  const xs = isCat ? [-1, 1] : Array.from({ length: 21 }, (_, i) => -1 + i * 0.1);
+  const at = x => {
+    const c = [...coded];
+    c[index] = x;
+    return predictFromModel(analysis, c);
+  };
+  const ys = xs.map(at);
+  const cur = coded[index] ?? 0;
+  const yCur = at(cur);
+  const extra = [target, ...(bounds || [])].filter(Number.isFinite);
+  const [yMin, yMax] = yRange || niceRange([...ys, yCur, ...extra], 0.15);
+  const xPx = x => padL + ((x + 1) / 2) * (W - padL - padR);
+  const yPx = y => padT + ((yMax - y) / (yMax - yMin)) * (H - padT - padB);
+  const clampY = y => Math.max(padT, Math.min(H - padB, yPx(y)));
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto bg-white rounded-2xl border border-[#e2e8f0]" role="img" aria-label={`${factor.name} 조건별 예측 반응 그래프`}>
+      <text x={W / 2} y={18} textAnchor="middle" fontSize="11.5" fontWeight="600" fill={C.brand}>{factor.symbol}: {factor.name}</text>
+      {ticks(yMin, yMax, 4).map((tv, i) => (
+        <g key={i}>
+          <line x1={padL} y1={yPx(tv)} x2={W - padR} y2={yPx(tv)} stroke={C.grid} />
+          <text x={padL - 5} y={yPx(tv) + 3} textAnchor="end" fontSize="9" fill={C.muted}>{tv.toFixed(1)}</text>
+        </g>
+      ))}
+      {Number.isFinite(target) && target >= yMin && target <= yMax && (
+        <g>
+          <line x1={padL} y1={yPx(target)} x2={W - padR} y2={yPx(target)} stroke={C.down} strokeDasharray="4 3" strokeWidth="1.2" />
+          <text x={W - padR} y={yPx(target) - 4} textAnchor="end" fontSize="9" fill={C.down}>목표 {target}</text>
+        </g>
+      )}
+      {isCat ? (
+        <>
+          <line x1={xPx(-1)} y1={yPx(ys[0])} x2={xPx(1)} y2={yPx(ys[1])} stroke={C.primary} strokeWidth="1.5" strokeDasharray="5 3" />
+          {xs.map((x, i) => <circle key={i} cx={xPx(x)} cy={yPx(ys[i])} r="4" fill={C.primary} />)}
+        </>
+      ) : (
+        <polyline fill="none" stroke={C.primary} strokeWidth="2.2" points={xs.map((x, i) => `${xPx(x)},${yPx(ys[i])}`).join(' ')} />
+      )}
+      <line x1={xPx(cur)} y1={padT} x2={xPx(cur)} y2={H - padB} stroke={C.up} strokeWidth="1.2" strokeDasharray="3 3" />
+      <circle cx={xPx(cur)} cy={clampY(yCur)} r="5.5" fill={C.up} stroke="#fff" strokeWidth="1.5" />
+      <text x={xPx(cur)} y={clampY(yCur) - 9} textAnchor="middle" fontSize="10" fontWeight="700" fill={C.ink}>{yCur.toFixed(2)}</text>
+      <line x1={padL} y1={H - padB} x2={W - padR} y2={H - padB} stroke={C.muted} />
+      <text x={xPx(-1)} y={H - padB + 14} textAnchor="start" fontSize="9.5" fill={C.muted}>{factor.lowVal}</text>
+      <text x={xPx(1)} y={H - padB + 14} textAnchor="end" fontSize="9.5" fill={C.muted}>{factor.highVal}</text>
+      <text x={xPx(cur)} y={H - padB + 14} textAnchor="middle" fontSize="9.5" fontWeight="700" fill={C.up}>{String(codedToActualVal(factor, cur))}</text>
+      <text x={W / 2} y={H - 8} textAnchor="middle" fontSize="10" fill={C.muted}>{factor.name}{factor.unit && factor.unit !== '-' ? ` (${factor.unit})` : ''}{unit ? ` → Ŷ (${unit})` : ''}</text>
+    </svg>
+  );
+}
+
+// 인자별 예측 반응 그래프 묶음 (보고서용)
+export function ResponseProfilesSvg({ factors, analysis, coded, target = null, unit = '' }) {
+  if (!analysis || !factors?.length) return null;
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {factors.map((f, i) => (
+        <ResponseProfileSvg key={f.symbol} factor={f} index={i} analysis={analysis} coded={coded} target={target} unit={unit} />
+      ))}
+    </div>
   );
 }

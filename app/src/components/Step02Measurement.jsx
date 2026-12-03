@@ -131,6 +131,49 @@ export default function Step02Measurement({ project, updateProject, onPrev, onNe
           </div>
         </div>
 
+        {/* 입력 점검 요약 (항상 표시) */}
+        {(() => {
+          const ys = runs.map(r => parseFloat(r.y)).filter(Number.isFinite);
+          const n = ys.length;
+          const mean = n ? ys.reduce((a, b) => a + b, 0) / n : null;
+          const sd = n > 1 ? Math.sqrt(ys.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1)) : null;
+          const sorted = [...ys].sort((a, b) => a - b);
+          const q = p => (n ? sorted[Math.floor((n - 1) * p)] + (sorted[Math.ceil((n - 1) * p)] - sorted[Math.floor((n - 1) * p)]) * ((n - 1) * p % 1) : null);
+          const q1 = q(0.25), q3 = q(0.75), iqr = n >= 4 ? q3 - q1 : null;
+          // 이상치 후보: IQR 1.5배 울타리 밖 (입력 오타 확인용)
+          const outliers = iqr !== null
+            ? runs.filter(r => Number.isFinite(parseFloat(r.y)) && (parseFloat(r.y) < q1 - 1.5 * iqr || parseFloat(r.y) > q3 + 1.5 * iqr))
+            : [];
+          const pctDone = runs.length ? (n / runs.length) * 100 : 0;
+          const fmt = v => (v === null ? '-' : v.toFixed(2));
+          return (
+            <div className="mb-4 p-4 rounded-2xl bg-[#f8fafc] border border-[#e2e8f0]">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#4555a2]">INPUT CHECK · 입력 점검 요약</span>
+                <span className="text-xs font-mono-num text-[#475569]">{n} / {runs.length}회 입력</span>
+              </div>
+              <div className="h-2 rounded-full bg-[#e2e8f0] overflow-hidden mb-3" role="progressbar" aria-valuenow={Math.round(pctDone)} aria-valuemin={0} aria-valuemax={100}>
+                <div className={`h-full ${pctDone === 100 ? 'bg-[#05b169]' : 'bg-[#4555a2]'}`} style={{ width: `${pctDone}%` }} />
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                {[['최솟값', n ? sorted[0] : null], ['최댓값', n ? sorted[n - 1] : null], ['평균', mean], ['표준편차', sd], ['범위', n ? sorted[n - 1] - sorted[0] : null]].map(([label, v]) => (
+                  <div key={label}>
+                    <div className="text-[#64748b]">{label}</div>
+                    <div className="font-mono-num font-bold text-[#1e293b]">{fmt(v)}</div>
+                  </div>
+                ))}
+              </div>
+              <div className={`mt-3 text-xs ${outliers.length ? 'text-[#b45309]' : 'text-[#64748b]'}`}>
+                {n < 4
+                  ? '측정값이 4개 이상이어야 3단계 분석을 진행할 수 있습니다.'
+                  : outliers.length
+                    ? `이상치 후보 ${outliers.length}건 (실행순서 ${outliers.map(r => r.runOrder).join(', ')}): 입력 오타나 측정 이상 여부를 확인하세요.`
+                    : '사분위 범위(IQR) 기준으로 크게 벗어난 측정값이 없습니다.'}
+              </div>
+            </div>
+          );
+        })()}
+
         {checkMsg && (
           <div className={`mb-4 p-3 rounded-lg border flex items-center gap-2 text-sm ${
             checkMsg.ok ? 'bg-[#eef0f3] border-[#dee1e6] text-[#05b169]' : 'bg-red-50 border-red-200 text-[#cf202f]'

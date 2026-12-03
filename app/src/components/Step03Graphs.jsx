@@ -103,6 +103,8 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
               <tr>
                 <th>교호작용 항</th>
                 <th>구분</th>
+                <th>(+) 조합 평균</th>
+                <th>(−) 조합 평균</th>
                 <th>대비 (Contrast)</th>
                 <th>교호효과 (Effect)</th>
                 <th>회귀계수 (β)</th>
@@ -111,10 +113,18 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
               </tr>
             </thead>
             <tbody>
-              {interTerms.map(t => (
+              {interTerms.map(t => {
+                // 부호 곱이 +1 / −1 인 실행들의 평균 (효과 = (+)평균 − (−)평균)
+                const sign = r => t.indices.reduce((p, idx) => p * r.coded[design.factors[idx].symbol], 1);
+                const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+                const mPlus = avg(validRuns.filter(r => sign(r) === 1).map(r => parseFloat(r.y)));
+                const mMinus = avg(validRuns.filter(r => sign(r) === -1).map(r => parseFloat(r.y)));
+                return (
                 <tr key={t.key}>
                   <td className="font-semibold">{t.key} ({t.name})</td>
                   <td>{t.order}차 교호작용</td>
+                  <td className="font-mono-num">{mPlus?.toFixed(3) ?? '-'}</td>
+                  <td className="font-mono-num">{mMinus?.toFixed(3) ?? '-'}</td>
                   <td className="font-mono-num">{t.contrast.toFixed(2)}</td>
                   <td className={`font-mono-num font-bold ${t.effect >= 0 ? 'text-[#05b169]' : 'text-[#cf202f]'}`}>
                     {t.effect >= 0 ? '+' : ''}{t.effect.toFixed(3)}
@@ -123,7 +133,8 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
                   <td className="font-mono-num">{t.ss.toFixed(3)}</td>
                   <td className="font-mono-num font-semibold text-[#4555a2]">{t.contribution.toFixed(2)}%</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

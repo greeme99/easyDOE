@@ -1,7 +1,8 @@
 // 10단계 결과 리포트의 단일 페이지 모델.
 // 미리보기와 PPT 내보내기가 같은 pages 배열을 사용하므로 두 출력의 내용이 항상 일치한다.
 import {
-  analyzeDOE,
+  buildPoolingSteps,
+  computeDesirability,
   codedToActualVal,
   predictFromModel,
   predictionIntervals,
@@ -42,17 +43,6 @@ const callout = (tone, title, body, h = 0.75) => ({ type: 'callout', tone, title
 const bullets = (items, opt = {}) => ({ type: 'bullets', items, size: 12, h: 0.34 * items.length + 0.1, ...opt });
 const kpis = (items, h = 0.95) => ({ type: 'kpis', items, h });
 const columns = (cols, ratio) => ({ type: 'columns', columns: cols, ratio: ratio || cols.map(() => 1) });
-
-function desirability(y, { goal, lowerBound: L, upperBound: U, targetVal: T, weight }) {
-  const w = Math.max(0.1, Number(weight) || 1);
-  if (!isNum(y)) return null;
-  if (goal === 'maximize') return y <= L ? 0 : y >= U ? 1 : Math.pow((y - L) / Math.max(1e-9, U - L), w);
-  if (goal === 'minimize') return y >= U ? 0 : y <= L ? 1 : Math.pow((U - y) / Math.max(1e-9, U - L), w);
-  if (y < L || y > U) return 0;
-  return y <= T
-    ? Math.pow((y - L) / Math.max(1e-9, T - L), w)
-    : Math.pow((U - y) / Math.max(1e-9, U - T), w);
-}
 
 // 분석 결과에서 보고서 전반에 쓰는 파생 값을 한 번에 계산한다.
 export function buildReportContext({ project, fullAnalysis, reducedAnalysis }) {
@@ -362,21 +352,14 @@ export function buildReportPages(ctx) {
     ]);
 
     // 5단계
-    // 이력에 S·R²(수정)이 없으면 누적 풀링 모형을 다시 계산해 채운다.
-    const hist = ctx.poolingHistory.map((h, i, arr) => {
-      if (isNum(h.sAfter) && h.sAfter > 0 && isNum(h.r2AdjAfter)) return h;
-      const a = analyzeDOE({ factors, runs: ctx.runs, pooledKeys: arr.slice(0, i + 1).map(x => x.term), alpha: ctx.alpha });
-      return { ...h, sAfter: a?.s, r2AdjAfter: a?.r2Adj };
-    });
+    const hist = buildPoolingSteps({ factors, runs: ctx.runs, history: ctx.poolingHistory.length ? ctx.poolingHistory : m.pooledTerms.map(t => ({ term: t.key })), alpha: ctx.alpha });
     add(5, '순차 풀링 과정', [
       text(`풀링 ${hist.length}회 · 유지 항 ${m.activeTerms.map(t => t.key).join(' · ') || '없음'}`, { size: 12 }),
       hist.length
-        ? table(['차수', '풀링 항', '풀링 전 P', '오차 DF (전 → 후)', '풀링 후 S', '풀링 후 R²(수정)'],
-          hist.map(h => [String(h.round), h.term, fmtP(h.pBefore), `${h.dfBefore} → ${h.dfAfter}`, fmt(h.sAfter, 4), pct(h.r2AdjAfter, 2)]),
-          { widths: [0.6, 1, 1, 1.4, 1, 1.3] })
-        : callout('info', '풀링 이력 없음', m.pooledTerms.length
-          ? `풀링 항: ${m.pooledTerms.map(t => t.key).join(' · ')} (이력 기록 없이 설정됨)`
-          : '전체 모형을 그대로 최종 모형으로 사용합니다.', 0.8),
+        ? table(['차수', '풀링 항', '풀링 전 P', '오차 DF (전 → 후)', '오차 SS (전 → 후)', '풀링 후 S', '풀링 후 R²(수정)'],
+          hist.map(h => [String(h.round), h.term, fmtP(h.pBefore), `${h.dfBefore} → ${h.dfAfter}`, `${fmt(h.ssBefore, 3)} → ${fmt(h.ssAfter, 3)}`, fmt(h.sAfter, 4), pct(h.r2AdjAfter, 2)]),
+          { widths: [0.6, 0.9, 0.9, 1.3, 1.7, 0.9, 1.2] })
+        : callout('info', '풀링 없음', '전체 모형을 그대로 최종 모형으로 사용합니다.', 0.8),
       text(`풀링 완료 항: ${m.pooledTerms.map(t => t.key).join(' · ') || '없음'}`, { size: 11, color: '64748B', h: 0.3 }),
     ]);
     const redCoef = chunk(coefRows(m, ctx, true), TERM_ROWS_PER_PAGE);
@@ -427,7 +410,7 @@ export function buildReportPages(ctx) {
       add(8, '반응 최적화', empty('8단계에서 최적 조건을 선정하면 목표, 최적 조건, 예측구간이 반영됩니다.'));
     } else {
       const o = ctx.optimizer, iv = ctx.intervals;
-      const d = desirability(ctx.predY, o);
+      const d = computeDesirability(ctx.predY, o);
       add(8, '최적화 목표와 최적 조건', [
         table(['반응', '목표 유형', '하한', '목표값', '상한', '가중치'],
           [[ctx.response, GOAL_LABEL[o.goal] || o.goal, String(o.lowerBound ?? '-'), o.goal === 'target' ? String(o.targetVal) : '-', String(o.upperBound ?? '-'), String(o.weight ?? 1)]],
@@ -441,6 +424,13 @@ export function buildReportPages(ctx) {
           [[fmt(ctx.predY), fmt(iv?.seFit, 3), `${fmt(iv?.ciLow)} ~ ${fmt(iv?.ciHigh)}`, `${fmt(iv?.piLow)} ~ ${fmt(iv?.piHigh)}`, fmt(d, 3)]],
           { widths: [1, 0.9, 1.6, 1.6, 0.9] }),
         text('예측구간(PI)은 최적 조건에서 측정값 1개가 들어올 범위이며, 9단계 재현 실험의 판단 기준이 됩니다.', { size: 10, color: '64748B', h: 0.3 }),
+      ]);
+      add(8, '조건별 예측 반응 그래프', [
+        text('다른 인자를 최적 조건에 고정하고 한 인자만 저수준 → 고수준으로 바꿀 때의 예측 반응입니다. 초록 점이 최적 조건입니다.', { size: 11, color: '64748B', h: 0.4 }),
+        chart('profiles', {
+          factors, analysis: m, coded: ctx.selectedCoded,
+          target: o.goal === 'target' ? o.targetVal : null, unit: ctx.unit,
+        }, k > 3 ? 3.7 : 2.6),
       ]);
     }
 

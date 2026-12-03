@@ -12,6 +12,7 @@ import {
   ResidualFourInOneSvg,
   ConfirmationChartsSvg,
   ConfirmationHistogramSvg,
+  ResponseProfilesSvg,
 } from '../components/SvgCharts';
 
 export const SLIDE_W = 10;
@@ -39,6 +40,7 @@ const CHARTS = {
   residual4: ResidualFourInOneSvg,
   confirmation: ConfirmationChartsSvg,
   confHist: ConfirmationHistogramSvg,
+  profiles: ResponseProfilesSvg,
 };
 
 // ---------- layout (inches) ----------
@@ -139,7 +141,7 @@ export async function renderPageCharts(pages, cache = new Map()) {
 export function fitImages(images, box) {
   const n = images.length;
   if (!n) return [];
-  const cols = n === 1 ? 1 : 2;
+  const cols = n === 1 ? 1 : n === 3 ? 3 : 2;
   const rows = Math.ceil(n / cols);
   const gap = 0.1;
   const cw = (box.w - gap * (cols - 1)) / cols;
