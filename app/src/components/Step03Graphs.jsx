@@ -14,23 +14,42 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
   }
 
   const validRuns = runs.filter(r => !r.isCenter && Number.isFinite(parseFloat(r.y)));
+  const k = design.factors.length;
+  const unitOf = f => (f.unit && f.unit !== '-' ? ` ${f.unit}` : '');
+  const respUnit = design.responseUnit && design.responseUnit !== '-' ? design.responseUnit : '';
+  const respLabel = `${design.responseName}${respUnit ? ` (${respUnit})` : ''}`;
+  const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+  const fmtV = v => (v === null || v === undefined ? '-' : Number(v.toFixed(4)).toString());
+
   const mainTerms = fullAnalysis.termResults.filter(t => t.order === 1);
   const interTerms = fullAnalysis.termResults.filter(t => t.order >= 2);
   const topMain = [...mainTerms].sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))[0];
   const topInter = [...interTerms].sort((a, b) => Math.abs(b.effect) - Math.abs(a.effect))[0];
 
-  // Best observed treatment mean
-  const treatmentMeans = {};
-  validRuns.forEach(r => {
-    const key = design.factors.map(f => `${f.symbol}=${r.actual[f.symbol]}`).join(', ');
-    if (!treatmentMeans[key]) treatmentMeans[key] = [];
-    treatmentMeans[key].push(parseFloat(r.y));
+  const mainRows = design.factors.map(f => {
+    const mLo = avg(validRuns.filter(r => r.coded[f.symbol] === -1).map(r => parseFloat(r.y)));
+    const mHi = avg(validRuns.filter(r => r.coded[f.symbol] === 1).map(r => parseFloat(r.y)));
+    return { f, mLo, mHi, effect: mLo !== null && mHi !== null ? mHi - mLo : null };
   });
-  let bestTreatment = { key: '-', mean: -Infinity };
-  Object.entries(treatmentMeans).forEach(([key, arr]) => {
-    const m = arr.reduce((a, b) => a + b, 0) / arr.length;
-    if (m > bestTreatment.mean) bestTreatment = { key, mean: m };
+
+  const interRows = interTerms.map(t => {
+    // 부호 곱이 +1 / −1 인 실행들의 평균 (효과 = (+)평균 − (−)평균)
+    const sign = r => t.indices.reduce((p, idx) => p * r.coded[design.factors[idx].symbol], 1);
+    const mPlus = avg(validRuns.filter(r => sign(r) === 1).map(r => parseFloat(r.y)));
+    const mMinus = avg(validRuns.filter(r => sign(r) === -1).map(r => parseFloat(r.y)));
+    return { t, mPlus, mMinus, effect: mPlus !== null && mMinus !== null ? mPlus - mMinus : null };
   });
+
+  // Cube Plot 꼭짓점(앞 3인자) 중 최고 관측 평균
+  let best = null;
+  if (k >= 3) {
+    const [fA, fB, fC] = design.factors;
+    [-1, 1].forEach(a => [-1, 1].forEach(b => [-1, 1].forEach(c => {
+      const m = avg(validRuns.filter(r => r.coded[fA.symbol] === a && r.coded[fB.symbol] === b && r.coded[fC.symbol] === c).map(r => parseFloat(r.y)));
+      if (m !== null && (!best || m > best.mean)) best = { mean: m, levels: [[fA, a], [fB, b], [fC, c]] };
+    })));
+  }
+  const levelText = ([f, v]) => `${f.name} ${v === 1 ? f.highVal : f.lowVal}${unitOf(f)}`;
 
   return (
     <div>
@@ -42,129 +61,109 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
 
       {/* 1. 주효과도 */}
       <div className="doe-card">
-        <h3 className="font-editorial text-lg text-[#1e293b] mb-3">1. 주효과도 (Main Effects Plot)</h3>
-        <MainEffectsSvg factors={design.factors} runs={runs} grandMean={fullAnalysis.factMean} />
-        <div className="doe-table-wrap mt-4">
+        <h3 className="font-editorial text-lg text-[#1e293b] mb-1">1. 주효과도 (Main Effects Plot)</h3>
+        <p className="text-xs text-[#64748b] mb-2">각 인자의 저수준과 고수준에서 관측한 평균을 비교합니다. 빨간 점선은 전체 평균입니다.</p>
+        <p className="text-xs font-semibold text-[#05b169] mb-3">{validRuns.length}회 실험 결과로 분석했습니다{k > 3 ? ` (요인 ${k}개)` : ''}.</p>
+        <MainEffectsSvg factors={design.factors} runs={runs} grandMean={fullAnalysis.factMean} yLabel={`평균 ${respLabel}`} />
+
+        <h4 className="font-semibold text-sm text-[#1e293b] mt-5 mb-1">주효과 계산</h4>
+        <p className="text-xs text-[#64748b] mb-2">고수준 평균 − 저수준 평균 = 주효과</p>
+        <div className="doe-table-wrap">
           <table className="doe-table">
             <thead>
               <tr>
                 <th>인자</th>
-                <th>저수준 (−1) 평균</th>
-                <th>고수준 (+1) 평균</th>
-                <th>대비 (Contrast)</th>
-                <th>주효과 (Effect)</th>
-                <th>회귀계수 (β)</th>
-                <th>제곱합 (SS)</th>
-                <th>기여율 (%)</th>
+                <th>저수준 조건</th>
+                <th>저수준 평균</th>
+                <th>고수준 조건</th>
+                <th>고수준 평균</th>
+                <th>주효과</th>
               </tr>
             </thead>
             <tbody>
-              {mainTerms.map((t, idx) => {
-                const f = design.factors[idx];
-                const lo = validRuns.filter(r => r.coded[f.symbol] === -1).map(r => parseFloat(r.y));
-                const hi = validRuns.filter(r => r.coded[f.symbol] === 1).map(r => parseFloat(r.y));
-                const mLo = lo.length ? lo.reduce((a, b) => a + b, 0) / lo.length : 0;
-                const mHi = hi.length ? hi.reduce((a, b) => a + b, 0) / hi.length : 0;
-                return (
-                  <tr key={t.key}>
-                    <td className="font-semibold">{t.key} · {t.name}</td>
-                    <td className="font-mono-num">{mLo.toFixed(3)} ({f.lowVal})</td>
-                    <td className="font-mono-num">{mHi.toFixed(3)} ({f.highVal})</td>
-                    <td className="font-mono-num">{t.contrast.toFixed(2)}</td>
-                    <td className={`font-mono-num font-bold ${t.effect >= 0 ? 'text-[#05b169]' : 'text-[#cf202f]'}`}>
-                      {t.effect >= 0 ? '+' : ''}{t.effect.toFixed(3)}
-                    </td>
-                    <td className="font-mono-num">{t.coef >= 0 ? '+' : ''}{t.coef.toFixed(3)}</td>
-                    <td className="font-mono-num">{t.ss.toFixed(3)}</td>
-                    <td className="font-mono-num font-semibold text-[#4555a2]">{t.contribution.toFixed(2)}%</td>
-                  </tr>
-                );
-              })}
+              {mainRows.map(({ f, mLo, mHi, effect }) => (
+                <tr key={f.symbol}>
+                  <td className="font-semibold">{f.symbol}: {f.name}</td>
+                  <td>{f.lowVal}{unitOf(f)}</td>
+                  <td className="font-mono-num">{fmtV(mLo)}</td>
+                  <td>{f.highVal}{unitOf(f)}</td>
+                  <td className="font-mono-num">{fmtV(mHi)}</td>
+                  <td className={`font-mono-num font-bold ${effect >= 0 ? 'text-[#05b169]' : 'text-[#cf202f]'}`}>{fmtV(effect)}</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
         {topMain && (
           <div className="doe-callout mt-4">
             <strong>주효과 그래프 해석:</strong>{' '}
-            가장 기울기가 가파른 핵심 인자는 <strong>{topMain.key} ({topMain.name})</strong>이며, 효과 크기는{' '}
-            <strong className="font-mono-num">{topMain.effect >= 0 ? '+' : ''}{topMain.effect.toFixed(3)}</strong>, 기여율은{' '}
-            <strong className="font-mono-num">{topMain.contribution.toFixed(2)}%</strong> ({topMain.effect >= 0 ? '고수준(+1)에서 반응치 상승' : '저수준(−1)에서 반응치 상승'})입니다.
+            기울기가 가장 가파른 인자는 <strong>{topMain.key} ({topMain.name})</strong>이며, 주효과{' '}
+            <strong className="font-mono-num">{topMain.effect >= 0 ? '+' : ''}{topMain.effect.toFixed(3)}</strong>, 기여율{' '}
+            <strong className="font-mono-num">{topMain.contribution.toFixed(2)}%</strong>입니다 ({topMain.effect >= 0 ? '고수준에서 반응치 상승' : '저수준에서 반응치 상승'}).
           </div>
         )}
       </div>
 
       {/* 2. 교호작용도 */}
       <div className="doe-card">
-        <h3 className="font-editorial text-lg text-[#1e293b] mb-3">2. 교호작용도 (Interaction Plot)</h3>
+        <h3 className="font-editorial text-lg text-[#1e293b] mb-1">2. 교호작용도 (Interaction Plot)</h3>
+        <p className="text-xs text-[#64748b] mb-3">인자 조합별 관측 평균을 비교합니다. 각 칸의 x축은 열 인자, 선은 행 인자의 수준입니다. 선이 평행하지 않을수록 교호작용을 검토할 필요가 있습니다.</p>
         <InteractionMatrixSvg factors={design.factors} runs={runs} />
-        <div className="doe-table-wrap mt-4">
+
+        <h4 className="font-semibold text-sm text-[#1e293b] mt-5 mb-1">교호효과 계산</h4>
+        <p className="text-xs text-[#64748b] mb-2">교호효과 = (+)조합 평균 − (−)조합 평균. 2차 교호작용은 그래프와 계산을, 3차 이상은 계산만 표시합니다.</p>
+        <div className="doe-table-wrap">
           <table className="doe-table">
             <thead>
               <tr>
-                <th>교호작용 항</th>
-                <th>구분</th>
+                <th>교호작용</th>
                 <th>(+) 조합 평균</th>
                 <th>(−) 조합 평균</th>
-                <th>대비 (Contrast)</th>
-                <th>교호효과 (Effect)</th>
-                <th>회귀계수 (β)</th>
-                <th>제곱합 (SS)</th>
+                <th>교호효과</th>
                 <th>기여율 (%)</th>
               </tr>
             </thead>
             <tbody>
-              {interTerms.map(t => {
-                // 부호 곱이 +1 / −1 인 실행들의 평균 (효과 = (+)평균 − (−)평균)
-                const sign = r => t.indices.reduce((p, idx) => p * r.coded[design.factors[idx].symbol], 1);
-                const avg = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
-                const mPlus = avg(validRuns.filter(r => sign(r) === 1).map(r => parseFloat(r.y)));
-                const mMinus = avg(validRuns.filter(r => sign(r) === -1).map(r => parseFloat(r.y)));
-                return (
+              {interRows.map(({ t, mPlus, mMinus, effect }) => (
                 <tr key={t.key}>
-                  <td className="font-semibold">{t.key} ({t.name})</td>
-                  <td>{t.order}차 교호작용</td>
-                  <td className="font-mono-num">{mPlus?.toFixed(3) ?? '-'}</td>
-                  <td className="font-mono-num">{mMinus?.toFixed(3) ?? '-'}</td>
-                  <td className="font-mono-num">{t.contrast.toFixed(2)}</td>
-                  <td className={`font-mono-num font-bold ${t.effect >= 0 ? 'text-[#05b169]' : 'text-[#cf202f]'}`}>
-                    {t.effect >= 0 ? '+' : ''}{t.effect.toFixed(3)}
-                  </td>
-                  <td className="font-mono-num">{t.coef >= 0 ? '+' : ''}{t.coef.toFixed(3)}</td>
-                  <td className="font-mono-num">{t.ss.toFixed(3)}</td>
-                  <td className="font-mono-num font-semibold text-[#4555a2]">{t.contribution.toFixed(2)}%</td>
+                  <td className="font-semibold text-left">{t.key}: {t.name}{t.order >= 3 && <span className="ml-1 text-[10px] text-[#64748b]">(계산만)</span>}</td>
+                  <td className="font-mono-num">{fmtV(mPlus)}</td>
+                  <td className="font-mono-num">{fmtV(mMinus)}</td>
+                  <td className={`font-mono-num font-bold ${effect >= 0 ? 'text-[#05b169]' : 'text-[#cf202f]'}`}>{fmtV(effect)}</td>
+                  <td className="font-mono-num text-[#4555a2]">{t.contribution.toFixed(2)}%</td>
                 </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>
+        <p className="text-[11px] text-[#64748b] mt-2">표시값은 반올림하며, 효과는 반올림 전 평균으로 계산합니다.</p>
         {topInter && (
           <div className="doe-callout mt-4">
             <strong>교호작용 그래프 해석:</strong>{' '}
-            가장 큰 교호작용 후보 항은 <strong>{topInter.key} ({topInter.name})</strong> (|Effect| ={' '}
-            <strong className="font-mono-num">{Math.abs(topInter.effect).toFixed(3)}</strong>, 기여율 ={' '}
-            <strong className="font-mono-num">{topInter.contribution.toFixed(2)}%</strong>)입니다. 두 직선이 평행에 가까울수록 교호작용이 미미하며, 실제 통계적 유의성은 4단계 ANOVA P-value로 판정합니다.
+            가장 큰 교호작용 후보는 <strong>{topInter.key} ({topInter.name})</strong> (|효과| ={' '}
+            <strong className="font-mono-num">{Math.abs(topInter.effect).toFixed(3)}</strong>, 기여율{' '}
+            <strong className="font-mono-num">{topInter.contribution.toFixed(2)}%</strong>)입니다. 통계적 유의성은 4단계 ANOVA P값으로 판정합니다.
           </div>
         )}
       </div>
 
       {/* 3. Cube Plot */}
-      {design.factors.length >= 3 && (
+      {k >= 3 && (
         <div className="doe-card">
-          <h3 className="font-editorial text-lg text-[#1e293b] mb-3">3. Cube Plot (A × B × C 꼭짓점 평균)</h3>
-          <div className="flex flex-col lg:flex-row items-center gap-6">
-            <CubePlotSvg factors={design.factors} runs={runs} />
-            <div className="flex-1 p-5 rounded-2xl bg-[#f8fafc] border border-[#e2e8f0] space-y-2">
-              <div className="text-xs font-bold uppercase tracking-wider text-[#4555a2]">최고 관측 평균 조건</div>
-              <div className="font-editorial text-2xl font-bold text-[#1e293b]">
-                {bestTreatment.mean.toFixed(2)} {design.responseUnit}
-              </div>
-              <div className="text-sm text-[#475569]">조건: {bestTreatment.key}</div>
-              <p className="text-xs text-[#64748b] pt-2">
-                Cube Plot은 설계 영역의 8개 꼭짓점에서의 평균 반응치를 3차원 직육면체로 표시하여 최적 탐색 방향을 제시합니다.
-              </p>
-            </div>
+          <h3 className="font-editorial text-lg text-[#1e293b] mb-1">3. Cube Plot</h3>
+          <p className="text-xs text-[#64748b] mb-3">
+            세 인자({design.factors.slice(0, 3).map(f => f.symbol).join('·')})의 저수준과 고수준으로 만든 8개 꼭짓점에 관측 평균을 표시합니다.
+            {k > 3 && ' 나머지 인자는 평균한 값입니다.'}
+          </p>
+          <div className="flex justify-center">
+            <CubePlotSvg factors={design.factors} runs={runs} response={respLabel} />
           </div>
+          {best && (
+            <div className="mt-4 px-4 py-3 rounded-xl border-l-4 border-[#cf202f] bg-[#fef2f2] text-sm font-semibold text-[#1e293b]">
+              <span className="text-[#cf202f]">최고 관측 평균 {best.mean.toFixed(2)}{respUnit ? ` ${respUnit}` : ''}</span>
+              {' · '}{best.levels.map(levelText).join(' · ')}
+            </div>
+          )}
 
           <div className="flex justify-between mt-6 pt-4 border-t border-[#e2e8f0]">
             <button onClick={onPrev} className="doe-btn doe-btn-secondary"><ArrowLeft size={16} /> 이전 단계 · 결과 입력</button>
@@ -173,7 +172,7 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
         </div>
       )}
 
-      {design.factors.length < 3 && (
+      {k < 3 && (
         <div className="doe-card flex justify-between">
           <button onClick={onPrev} className="doe-btn doe-btn-secondary"><ArrowLeft size={16} /> 이전 단계 · 결과 입력</button>
           <button onClick={onNext} className="doe-btn doe-btn-primary">다음 단계 · 통계 분석 (풀링 전) <ArrowRight size={16} /></button>

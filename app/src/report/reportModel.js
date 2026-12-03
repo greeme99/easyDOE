@@ -297,28 +297,39 @@ export function buildReportPages(ctx) {
     // 3단계
     const fr = ctx.validRuns.filter(r => !r.isCenter);
     const mean = vals => (vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
+    const u = f => (f.unit && f.unit !== '-' ? ` ${f.unit}` : '');
     const mainRows = factors.map(f => {
-      const t = full.termResults.find(x => x.key === f.symbol);
-      return [`${f.symbol}: ${f.name}`,
-        fmt(mean(fr.filter(r => r.coded[f.symbol] === -1).map(r => parseFloat(r.y)))),
-        fmt(mean(fr.filter(r => r.coded[f.symbol] === 1).map(r => parseFloat(r.y)))),
-        fmt(t?.effect, 3), pct(t?.rawContribution)];
+      const lo = mean(fr.filter(r => r.coded[f.symbol] === -1).map(r => parseFloat(r.y)));
+      const hi = mean(fr.filter(r => r.coded[f.symbol] === 1).map(r => parseFloat(r.y)));
+      return [`${f.symbol}: ${f.name}`, `${f.lowVal}${u(f)}`, fmt(lo), `${f.highVal}${u(f)}`, fmt(hi),
+        isNum(lo) && isNum(hi) ? fmt(hi - lo, 3) : '-'];
     });
     add(3, '주효과 분석', [
-      chart('mainEffects', { factors, runs: ctx.runs, grandMean: full.factMean }, 2.35),
-      table(['인자', '저수준 평균', '고수준 평균', '효과 (고 − 저)', '기여율'], mainRows, { widths: [2, 1, 1, 1, 1] }),
+      chart('mainEffects', { factors, runs: ctx.runs, grandMean: full.factMean, yLabel: `평균 ${ctx.response}` }, 2.35),
+      table(['인자', '저수준 조건', '저수준 평균', '고수준 조건', '고수준 평균', '주효과 (고 − 저)'], mainRows, { widths: [1.6, 1, 1, 1, 1, 1.1] }),
     ]);
     const inter = full.termResults.filter(t => t.order >= 2);
+    const interRows = inter.map(t => {
+      const sign = r => t.indices.reduce((p, idx) => p * r.coded[factors[idx].symbol], 1);
+      const mp = mean(fr.filter(r => sign(r) === 1).map(r => parseFloat(r.y)));
+      const mm = mean(fr.filter(r => sign(r) === -1).map(r => parseFloat(r.y)));
+      return [t.key, fmt(mp), fmt(mm), isNum(mp) && isNum(mm) ? fmt(mp - mm, 3) : '-'];
+    });
+    const maxInter = k > 3 ? 12 : 8;
     add(3, '교호작용 분석', [
-      chart('interaction', { factors, runs: ctx.runs }, k > 3 ? 2.6 : 2.2),
-      table(['교호항', '인자 조합', '효과', '기여율'], inter.slice(0, k > 3 ? 4 : 6).map(t => [t.key, ctx.termName(t.key), fmt(t.effect, 3), pct(t.rawContribution)]),
-        { widths: [0.8, 2.4, 1, 1], size: 9.5, rowH: 0.23 }),
-      text(`선이 평행하지 않을수록 교호작용이 큽니다.${inter.length > (k > 3 ? 4 : 6) ? ' 전체 교호항은 4단계 계수 표를 참고하세요.' : ''}`, { size: 10, color: '64748B', h: 0.28 }),
+      columns([
+        [chart('interaction', { factors, runs: ctx.runs }, 3.9)],
+        [
+          heading('교호효과 = (+)조합 평균 − (−)조합 평균'),
+          table(['교호항', '(+) 평균', '(−) 평균', '효과'], interRows.slice(0, maxInter), { widths: [0.9, 1, 1, 1], size: 9, rowH: 0.23 }),
+          text(`선이 평행하지 않을수록 교호작용이 큽니다.${inter.length > maxInter ? ' 나머지 교호항은 4단계 계수 표를 참고하세요.' : ''}`, { size: 9.5, color: '64748B', h: 0.45 }),
+        ],
+      ], [1.25, 1]),
     ]);
     if (k === 3) {
       add(3, '인자 조합별 평균 · Cube Plot', [
         columns([
-          [chart('cube', { factors, runs: ctx.runs }, 3.9)],
+          [chart('cube', { factors, runs: ctx.runs, response: ctx.response }, 3.9)],
           [heading('읽는 법'), bullets([
             '각 꼭짓점 값은 해당 인자 조합의 관측 평균입니다.',
             ...factors.map(f => `${f.symbol}: ${f.name} ${f.lowVal} (−1) → ${f.highVal} (+1)`),
