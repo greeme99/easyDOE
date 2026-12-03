@@ -34,27 +34,30 @@ function ticks(min, max, count = 5) {
   return arr;
 }
 
-// 1. Main Effects Plot (Multi-panel SVG)
-export function MainEffectsSvg({ factors, runs, grandMean }) {
+const unitOf = f => (f && f.unit && f.unit !== '-' ? f.unit : '');
+const withUnit = (v, f) => (unitOf(f) ? `${v} ${unitOf(f)}` : `${v}`);
+const avgOf = arr => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
+
+// 1. Main Effects Plot (Multi-panel SVG, 공통 Y축)
+export function MainEffectsSvg({ factors, runs, grandMean, yLabel = '' }) {
   const validRuns = runs.filter(r => !r.isCenter && Number.isFinite(parseFloat(r.y)));
   if (!validRuns.length) return <div className="text-sm text-[#64748b] p-6 text-center">유효한 실험 데이터가 없습니다.</div>;
 
   const panelW = 200;
-  const H = 220;
-  const W = factors.length * panelW + 40;
-  const padT = 32, padB = 42, padL = 48;
+  const H = 230;
+  const padT = 34, padB = 40, padL = 64, padR = 56;
+  const W = padL + factors.length * panelW + padR;
 
   const means = factors.map(f => {
-    const lo = validRuns.filter(r => r.coded[f.symbol] === -1).map(r => parseFloat(r.y));
-    const hi = validRuns.filter(r => r.coded[f.symbol] === 1).map(r => parseFloat(r.y));
-    const mLo = lo.length ? lo.reduce((a, b) => a + b, 0) / lo.length : grandMean;
-    const mHi = hi.length ? hi.reduce((a, b) => a + b, 0) / hi.length : grandMean;
+    const mLo = avgOf(validRuns.filter(r => r.coded[f.symbol] === -1).map(r => parseFloat(r.y))) ?? grandMean;
+    const mHi = avgOf(validRuns.filter(r => r.coded[f.symbol] === 1).map(r => parseFloat(r.y))) ?? grandMean;
     return { f, mLo, mHi };
   });
 
   const allY = means.flatMap(m => [m.mLo, m.mHi, grandMean]);
   const [yMin, yMax] = niceRange(allY, 0.18);
   const yToPx = y => padT + ((yMax - y) / (yMax - yMin)) * (H - padT - padB);
+  const right = padL + factors.length * panelW;
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto bg-white rounded-2xl border border-[#e2e8f0]">
@@ -62,101 +65,141 @@ export function MainEffectsSvg({ factors, runs, grandMean }) {
         const y = yToPx(tv);
         return (
           <g key={i}>
-            <line x1={padL} y1={y} x2={W - 14} y2={y} stroke={C.grid} strokeWidth="1" />
+            <line x1={padL} y1={y} x2={right} y2={y} stroke={C.grid} strokeWidth="1" />
             <text x={padL - 6} y={y + 4} textAnchor="end" fontSize="10" fill={C.muted}>{tv.toFixed(1)}</text>
           </g>
         );
       })}
-      <line x1={padL} y1={yToPx(grandMean)} x2={W - 14} y2={yToPx(grandMean)} stroke={C.down} strokeWidth="1.2" strokeDasharray="4 4" />
-      <text x={W - 16} y={yToPx(grandMean) - 4} textAnchor="end" fontSize="9.5" fill={C.down} fontWeight="600">
-        전체 평균 {grandMean.toFixed(2)}
+      {yLabel && (
+        <text x={14} y={(padT + H - padB) / 2} textAnchor="middle" fontSize="10.5" fill={C.muted} transform={`rotate(-90 14 ${(padT + H - padB) / 2})`}>
+          {yLabel}
+        </text>
+      )}
+      <line x1={padL} y1={yToPx(grandMean)} x2={right} y2={yToPx(grandMean)} stroke={C.down} strokeWidth="1.2" strokeDasharray="4 4" />
+      <text x={right + 4} y={yToPx(grandMean) + 4} textAnchor="start" fontSize="9.5" fill={C.down} fontWeight="600">
+        {grandMean.toFixed(2)}
       </text>
 
       {means.map((m, idx) => {
         const x0 = padL + idx * panelW;
-        const x1 = x0 + panelW * 0.28;
-        const x2 = x0 + panelW * 0.72;
+        const x1 = x0 + panelW * 0.22;
+        const x2 = x0 + panelW * 0.78;
         const y1 = yToPx(m.mLo);
         const y2 = yToPx(m.mHi);
         return (
           <g key={m.f.symbol}>
-            <rect x={x0 + 6} y={padT} width={panelW - 14} height={H - padT - padB} fill="none" stroke={C.grid} />
-            <text x={(x1 + x2) / 2} y={20} textAnchor="middle" fontSize="11.5" fontWeight="600" fill={C.brand}>
+            {idx > 0 && <line x1={x0} y1={padT - 8} x2={x0} y2={H - padB} stroke="#94a3b8" strokeWidth="1" />}
+            <text x={x0 + panelW / 2} y={20} textAnchor="middle" fontSize="11.5" fontWeight="600" fill={C.brand}>
               {m.f.symbol}: {m.f.name}
             </text>
-            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.primary} strokeWidth="2.5" />
-            <circle cx={x1} cy={y1} r="4.5" fill={C.primary} />
-            <circle cx={x2} cy={y2} r="4.5" fill={C.primary} />
-            <text x={x1} y={y1 - 8} textAnchor="middle" fontSize="10" fontWeight="600" fill={C.ink}>{m.mLo.toFixed(2)}</text>
-            <text x={x2} y={y2 - 8} textAnchor="middle" fontSize="10" fontWeight="600" fill={C.ink}>{m.mHi.toFixed(2)}</text>
-            <text x={x1} y={H - 22} textAnchor="middle" fontSize="10" fill={C.muted}>{m.f.lowVal}</text>
-            <text x={x2} y={H - 22} textAnchor="middle" fontSize="10" fill={C.muted}>{m.f.highVal}</text>
+            <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={C.ink} strokeWidth="2" />
+            <circle cx={x1} cy={y1} r="4.5" fill={C.ink} />
+            <circle cx={x2} cy={y2} r="4.5" fill={C.ink} />
+            <text x={x1} y={y1 - 9} textAnchor="middle" fontSize="9.5" fontWeight="600" fill={C.down}>{m.mLo.toFixed(2)}</text>
+            <text x={x2} y={y2 - 9} textAnchor="middle" fontSize="9.5" fontWeight="600" fill={C.down}>{m.mHi.toFixed(2)}</text>
+            <text x={x1} y={H - 22} textAnchor="middle" fontSize="10" fill={C.muted}>{withUnit(m.f.lowVal, m.f)}</text>
+            <text x={x2} y={H - 22} textAnchor="middle" fontSize="10" fill={C.muted}>{withUnit(m.f.highVal, m.f)}</text>
           </g>
         );
       })}
+      <rect x={padL} y={padT - 8} width={right - padL} height={H - padB - padT + 8} fill="none" stroke="#94a3b8" />
     </svg>
   );
 }
 
-// 2. Interaction Plot Matrix (SVG)
+// 2. Interaction Plot Matrix (k×k 행렬, 공통 Y축)
+//    (행 i, 열 j) 칸: x축 = 열 인자 수준, 선 = 행 인자 수준(저 ●실선 / 고 ■점선)
 export function InteractionMatrixSvg({ factors, runs }) {
   const validRuns = runs.filter(r => !r.isCenter && Number.isFinite(parseFloat(r.y)));
-  if (!validRuns.length) return null;
+  const k = factors.length;
+  if (!validRuns.length || k < 2) return null;
 
-  const pairs = [];
-  for (let i = 0; i < factors.length; i++) {
-    for (let j = i + 1; j < factors.length; j++) {
-      pairs.push([factors[i], factors[j]]);
-    }
-  }
-  const cols = Math.min(3, pairs.length);
-  const rows = Math.ceil(pairs.length / cols);
-  const cellW = 260, cellH = 200;
-  const W = cols * cellW, H = rows * cellH;
+  const meanAt = (fi, vi, fj, vj) =>
+    avgOf(validRuns.filter(r => r.coded[fi.symbol] === vi && r.coded[fj.symbol] === vj).map(r => parseFloat(r.y)));
+
+  const all = [];
+  factors.forEach((fi, i) => factors.forEach((fj, j) => {
+    if (i !== j) [-1, 1].forEach(vi => [-1, 1].forEach(vj => all.push(meanAt(fi, vi, fj, vj))));
+  }));
+  const [yMin, yMax] = niceRange(all.filter(v => v !== null), 0.15);
+
+  const s = k <= 3 ? 150 : k === 4 ? 128 : 110;
+  const gx0 = 96, gy0 = 30, legendW = 104;
+  const W = gx0 + k * s + legendW, H = gy0 + k * s + 12;
+  const short = t => (t.length > 7 ? `${t.slice(0, 6)}…` : t);
+  const yTicks = ticks(yMin, yMax, 4);
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto bg-white rounded-2xl border border-[#e2e8f0]">
-      {pairs.map(([f1, f2], idx) => {
-        const col = idx % cols;
-        const row = Math.floor(idx / cols);
-        const ox = col * cellW, oy = row * cellH;
-        const meanPair = (v1, v2) => {
-          const sub = validRuns.filter(r => r.coded[f1.symbol] === v1 && r.coded[f2.symbol] === v2).map(r => parseFloat(r.y));
-          return sub.length ? sub.reduce((a, b) => a + b, 0) / sub.length : 0;
-        };
-        const d11 = meanPair(-1, -1), d21 = meanPair(1, -1);
-        const d12 = meanPair(-1, 1), d22 = meanPair(1, 1);
-        const [yMin, yMax] = niceRange([d11, d21, d12, d22], 0.22);
-        const px1 = ox + 62, px2 = ox + cellW - 36;
-        const pyTop = oy + 38, pyBot = oy + cellH - 42;
-        const yToPx = y => pyTop + ((yMax - y) / (yMax - yMin)) * (pyBot - pyTop);
-
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-[760px] mx-auto block h-auto bg-white rounded-2xl border border-[#e2e8f0]">
+      {factors.map((fj, j) => (
+        <text key={`c${j}`} x={gx0 + j * s + s / 2} y={gy0 - 10} textAnchor="middle" fontSize="11" fontWeight="600" fill={C.ink}>
+          {short(fj.name)}
+        </text>
+      ))}
+      {factors.map((fi, i) => {
+        const oy = gy0 + i * s;
+        const pyT = oy + 12, pyB = oy + s - 24;
+        const yToPx = y => pyT + ((yMax - y) / (yMax - yMin)) * (pyB - pyT);
         return (
-          <g key={`${f1.symbol}${f2.symbol}`}>
-            <rect x={ox + 8} y={oy + 8} width={cellW - 16} height={cellH - 16} rx="12" fill="#f8fafc" stroke={C.grid} />
-            <text x={ox + cellW / 2} y={oy + 24} textAnchor="middle" fontSize="11.5" fontWeight="600" fill={C.brand}>
-              {f1.symbol} × {f2.symbol} ({f1.name} × {f2.name})
-            </text>
-            <line x1={ox + 44} y1={pyTop} x2={ox + 44} y2={pyBot} stroke={C.grid} />
-            <line x1={ox + 44} y1={pyBot} x2={ox + cellW - 20} y2={pyBot} stroke={C.grid} />
-            <text x={ox + 40} y={pyTop + 4} textAnchor="end" fontSize="9.5" fill={C.muted}>{yMax.toFixed(1)}</text>
-            <text x={ox + 40} y={pyBot} textAnchor="end" fontSize="9.5" fill={C.muted}>{yMin.toFixed(1)}</text>
-
-            <line x1={px1} y1={yToPx(d11)} x2={px2} y2={yToPx(d21)} stroke={C.primary} strokeWidth="2.3" />
-            <circle cx={px1} cy={yToPx(d11)} r="4" fill={C.primary} />
-            <circle cx={px2} cy={yToPx(d21)} r="4" fill={C.primary} />
-
-            <line x1={px1} y1={yToPx(d12)} x2={px2} y2={yToPx(d22)} stroke={C.brand} strokeWidth="2.3" strokeDasharray="5 3" />
-            <circle cx={px1} cy={yToPx(d12)} r="4" fill={C.brand} />
-            <circle cx={px2} cy={yToPx(d22)} r="4" fill={C.brand} />
-
-            <text x={px1} y={pyBot + 14} textAnchor="middle" fontSize="9.5" fill={C.muted}>{f1.symbol}:{f1.lowVal}</text>
-            <text x={px2} y={pyBot + 14} textAnchor="middle" fontSize="9.5" fill={C.muted}>{f1.symbol}:{f1.highVal}</text>
-
-            <text x={ox + cellW / 2} y={oy + cellH - 12} textAnchor="middle" fontSize="9" fill={C.ink}>
-              <tspan fill={C.primary}>● {f2.symbol}={f2.lowVal}</tspan>
-              <tspan dx="10" fill={C.brand}>◆ {f2.symbol}={f2.highVal}</tspan>
-            </text>
+          <g key={`r${i}`}>
+            <text x={10} y={oy + s / 2 + 4} fontSize="11" fontWeight="600" fill={C.ink}>{short(fi.name)}</text>
+            {yTicks.map((tv, ti) => (
+              <text key={ti} x={gx0 - 6} y={yToPx(tv) + 3} textAnchor="end" fontSize="9" fill={C.muted}>{tv.toFixed(0)}</text>
+            ))}
+            {factors.map((fj, j) => {
+              const ox = gx0 + j * s;
+              if (i === j) {
+                return (
+                  <g key={j}>
+                    <rect x={ox} y={oy} width={s} height={s} fill="#f8fafc" stroke="#94a3b8" />
+                    <text x={ox + s / 2} y={oy + s / 2 + 5} textAnchor="middle" fontSize="12.5" fontWeight="700" fill={C.ink}>{short(fi.name)}</text>
+                  </g>
+                );
+              }
+              const px1 = ox + 20, px2 = ox + s - 20;
+              const line = (vi, color, dash, square) => {
+                const a = meanAt(fi, vi, fj, -1), b = meanAt(fi, vi, fj, 1);
+                if (a === null || b === null) return null;
+                const ya = yToPx(a), yb = yToPx(b);
+                return (
+                  <g>
+                    <line x1={px1} y1={ya} x2={px2} y2={yb} stroke={color} strokeWidth="1.6" strokeDasharray={dash} />
+                    {square ? (
+                      <>
+                        <rect x={px1 - 3.5} y={ya - 3.5} width="7" height="7" fill={color} />
+                        <rect x={px2 - 3.5} y={yb - 3.5} width="7" height="7" fill={color} />
+                      </>
+                    ) : (
+                      <>
+                        <circle cx={px1} cy={ya} r="3.5" fill={color} />
+                        <circle cx={px2} cy={yb} r="3.5" fill={color} />
+                      </>
+                    )}
+                  </g>
+                );
+              };
+              return (
+                <g key={j}>
+                  <rect x={ox} y={oy} width={s} height={s} fill="#fff" stroke="#94a3b8" />
+                  {yTicks.map((tv, ti) => (
+                    <line key={ti} x1={ox} y1={yToPx(tv)} x2={ox + s} y2={yToPx(tv)} stroke={C.grid} />
+                  ))}
+                  {line(-1, C.ink, undefined, false)}
+                  {line(1, C.down, '5 3', true)}
+                  <text x={px1} y={oy + s - 8} textAnchor="middle" fontSize="9" fill={C.muted}>{fj.lowVal}</text>
+                  <text x={px2} y={oy + s - 8} textAnchor="middle" fontSize="9" fill={C.muted}>{fj.highVal}</text>
+                </g>
+              );
+            })}
+            <g transform={`translate(${gx0 + k * s + 14}, ${oy + s / 2 - 22})`}>
+              <text x={0} y={0} fontSize="10" fontWeight="600" fill={C.ink}>{short(fi.name)}</text>
+              <line x1={0} y1={14} x2={18} y2={14} stroke={C.ink} strokeWidth="1.6" />
+              <circle cx={9} cy={14} r="3" fill={C.ink} />
+              <text x={24} y={17} fontSize="9.5" fill={C.muted}>{withUnit(fi.lowVal, fi)}</text>
+              <line x1={0} y1={30} x2={18} y2={30} stroke={C.down} strokeWidth="1.6" strokeDasharray="5 3" />
+              <rect x={6} y={27} width="6" height="6" fill={C.down} />
+              <text x={24} y={33} fontSize="9.5" fill={C.muted}>{withUnit(fi.highVal, fi)}</text>
+            </g>
           </g>
         );
       })}
@@ -165,20 +208,18 @@ export function InteractionMatrixSvg({ factors, runs }) {
 }
 
 // 3. 3D Wireframe Cube Plot (First 3 factors)
-export function CubePlotSvg({ factors, runs }) {
+export function CubePlotSvg({ factors, runs, response = '' }) {
   if (factors.length < 3) return null;
   const validRuns = runs.filter(r => !r.isCenter && Number.isFinite(parseFloat(r.y)));
   if (!validRuns.length) return null;
 
   const [fA, fB, fC] = factors;
-  const cornerMean = (a, b, c) => {
-    const sub = validRuns.filter(r => r.coded[fA.symbol] === a && r.coded[fB.symbol] === b && r.coded[fC.symbol] === c)
-      .map(r => parseFloat(r.y));
-    return sub.length ? sub.reduce((s, v) => s + v, 0) / sub.length : null;
-  };
+  const cornerMean = (a, b, c) => avgOf(
+    validRuns.filter(r => r.coded[fA.symbol] === a && r.coded[fB.symbol] === b && r.coded[fC.symbol] === c).map(r => parseFloat(r.y)),
+  );
 
-  const front = { x0: 110, y0: 210, w: 170, h: 130 };
-  const dx = 75, dy = -52;
+  const front = { x0: 150, y0: 238, w: 190, h: 130 };
+  const dx = 80, dy = -54;
   const pts = {
     '---': { x: front.x0, y: front.y0, val: cornerMean(-1, -1, -1) },
     '+--': { x: front.x0 + front.w, y: front.y0, val: cornerMean(1, -1, -1) },
@@ -196,43 +237,52 @@ export function CubePlotSvg({ factors, runs }) {
     ['-+-', '++-'], ['-++', '+++'], ['-+-', '-++'], ['++-', '+++'],
     ['---', '-+-'], ['+--', '++-'], ['--+', '-++'], ['+-+', '+++'],
   ];
+  const isBackEdge = (k1, k2) => k1 === '-+-' || k2 === '-+-';
 
   return (
-    <svg viewBox="0 0 460 270" className="w-full max-w-[520px] h-auto bg-white rounded-2xl border border-[#e2e8f0]">
+    <svg viewBox="0 0 560 300" className="w-full max-w-[640px] h-auto bg-white rounded-2xl border border-[#e2e8f0]">
+      <text x={280} y={18} textAnchor="middle" fontSize="10.5" fill={C.muted}>{response ? `Y: ${response} · ` : ''}꼭짓점별 관측 평균</text>
       {edges.map(([k1, k2], i) => {
-        const isBack = (k1 === '---' && k2 === '-+-') || (k1 === '-+-' && k2 === '++-') || (k1 === '-+-' && k2 === '-++');
+        const back = isBackEdge(k1, k2);
         return (
           <line
             key={i}
             x1={pts[k1].x} y1={pts[k1].y}
             x2={pts[k2].x} y2={pts[k2].y}
-            stroke={isBack ? '#cbd5e1' : C.brand}
-            strokeWidth={isBack ? '1.3' : '1.8'}
-            strokeDasharray={isBack ? '4 3' : undefined}
+            stroke={back ? '#94a3b8' : C.ink}
+            strokeWidth={back ? '1.2' : '1.5'}
+            strokeDasharray={back ? '4 3' : undefined}
           />
         );
       })}
       {Object.entries(pts).map(([k, p]) => {
-        const isMax = p.val !== null && Math.abs(p.val - maxVal) < 1e-6;
+        const isMax = p.val !== null && Math.abs(p.val - maxVal) < 1e-9;
+        const leftSide = k[0] === '-';
         return (
           <g key={k}>
-            <circle cx={p.x} cy={p.y} r={isMax ? '7' : '5'} fill={isMax ? C.primary : C.brand} stroke="#fff" strokeWidth="1.5" />
-            <rect x={p.x - 24} y={p.y - 25} width="48" height="17" rx="8" fill={isMax ? C.primary : C.brand} />
-            <text x={p.x} y={p.y - 13} textAnchor="middle" fontSize="10" fontWeight="600" fill="#fff">
+            <circle cx={p.x} cy={p.y} r={isMax ? '5.5' : '4'} fill={isMax ? C.down : C.ink} />
+            <text
+              x={p.x + (leftSide ? -8 : 8)} y={p.y - 8}
+              textAnchor={leftSide ? 'end' : 'start'}
+              fontSize={isMax ? '11.5' : '10.5'} fontWeight={isMax ? '700' : '500'} fill={isMax ? C.down : C.ink}
+            >
               {p.val !== null ? p.val.toFixed(2) : '-'}
             </text>
           </g>
         );
       })}
-      <text x={front.x0 + front.w / 2} y={front.y0 + 24} textAnchor="middle" fontSize="11" fontWeight="600" fill={C.brand}>
-        {fA.symbol}: {fA.name} ({fA.lowVal} → {fA.highVal})
-      </text>
-      <text x={front.x0 + front.w + dx + 12} y={front.y0 + dy / 2 + 12} textAnchor="start" fontSize="10.5" fontWeight="600" fill={C.brand}>
-        {fB.symbol}: {fB.name}
-      </text>
-      <text x={front.x0 - 16} y={front.y0 - front.h / 2} textAnchor="end" fontSize="10.5" fontWeight="600" fill={C.brand}>
-        {fC.symbol}: {fC.name}
-      </text>
+      {/* A: 가로축 수준 */}
+      <text x={pts['---'].x} y={front.y0 + 18} textAnchor="middle" fontSize="10" fill={C.muted}>{fA.lowVal}</text>
+      <text x={pts['+--'].x} y={front.y0 + 18} textAnchor="middle" fontSize="10" fill={C.muted}>{fA.highVal}</text>
+      <text x={front.x0 + front.w / 2} y={front.y0 + 34} textAnchor="middle" fontSize="10.5" fontWeight="600" fill={C.brand}>{fA.symbol}: {fA.name}</text>
+      {/* C: 세로축 수준 */}
+      <text x={front.x0 - 52} y={front.y0 + 4} textAnchor="end" fontSize="10" fill={C.muted}>{fC.lowVal}</text>
+      <text x={front.x0 - 52} y={front.y0 - front.h + 4} textAnchor="end" fontSize="10" fill={C.muted}>{fC.highVal}</text>
+      <text x={front.x0 - 82} y={front.y0 - front.h / 2 + 4} textAnchor="end" fontSize="10.5" fontWeight="600" fill={C.brand}>{fC.symbol}: {fC.name}</text>
+      {/* B: 깊이축 수준 */}
+      <text x={pts['+--'].x + 14} y={front.y0 + 16} fontSize="10" fill={C.muted}>{fB.lowVal}</text>
+      <text x={pts['++-'].x + 14} y={front.y0 + dy + 16} fontSize="10" fill={C.muted}>{fB.highVal}</text>
+      <text x={front.x0 + front.w + dx / 2 + 16} y={front.y0 + dy / 2 + 22} fontSize="10.5" fontWeight="600" fill={C.brand}>{fB.symbol}: {fB.name}</text>
     </svg>
   );
 }
