@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Download, Shuffle, RotateCcw, ArrowRight, CheckCircle2 } from 'lucide-react';
-import { FACTOR_SYMBOLS, generateDesignRuns } from '../doeEngine';
+import { FACTOR_SYMBOLS, generateDesignRuns, hasCategoricalFactor } from '../doeEngine';
 
 export default function Step01Design({ project, updateProject, onNext }) {
   const { design, runs } = project;
   const [subStep, setSubStep] = useState(1);
 
-  const rebuildRuns = (nextDesign) => {
+  const rebuildRuns = (requested) => {
+    const nextDesign = hasCategoricalFactor(requested.factors) ? { ...requested, centerPoints: 0 } : requested;
     const existingY = {};
     runs.forEach(r => { existingY[r.id] = r.y; });
     const nextRuns = generateDesignRuns({
@@ -178,10 +179,16 @@ export default function Step01Design({ project, updateProject, onNext }) {
                   min={0}
                   max={10}
                   value={design.centerPoints}
+                  disabled={hasCategoricalFactor(design.factors)}
                   onChange={e => rebuildRuns({ ...design, centerPoints: Math.max(0, parseInt(e.target.value, 10) || 0) })}
                   className="doe-input w-32"
+                  aria-describedby="center-point-help"
                 />
-                <span className="text-xs text-[#7c828a]">중심점(0) 추가 시 순수 오차 추정에 활용됩니다 (곡률 검정은 후속 개발 단계에서 지원).</span>
+                <span id="center-point-help" className="text-xs text-[#7c828a]">
+                  {hasCategoricalFactor(design.factors)
+                    ? '범주형 인자에는 중간 수준이 없어 중심점을 넣을 수 없습니다. 모든 인자를 수치형으로 두면 중심점을 추가할 수 있습니다.'
+                    : '중심점은 순수 오차 추정과 곡률(Ct Pt) 검정에 쓰입니다. 4단계 ANOVA에서 곡률 p값을 확인하세요.'}
+                </span>
               </div>
             </div>
           )}

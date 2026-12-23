@@ -14,7 +14,7 @@ export default function Step07MathModel({ project, reducedAnalysis, onPrev, onNe
   if (!reducedAnalysis) {
     return (
       <div className="doe-card text-center py-12">
-        <p className="text-[#64748b] mb-4">분석 가능한 데이터가 부족합니다.</p>
+        <p className="text-[#64748b] mb-4">모든 실험의 측정값이 입력돼야 분석할 수 있습니다. 2단계에서 빈 칸을 채워 주세요.</p>
         <button onClick={onPrev} className="doe-btn doe-btn-secondary">← 이전 단계</button>
       </div>
     );
