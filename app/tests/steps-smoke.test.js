@@ -59,10 +59,23 @@ test('반응표면 화면이 데모와 빈 상태에서 그려진다', async () 
 
 test('플레이북·사용설명서 화면이 그려진다', async () => {
   const { PlaybookPage, ManualPage } = await server.ssrLoadModule('/src/components/GuidePages.jsx');
-  const pb = renderToString(React.createElement(PlaybookPage, { onOpenStep: () => {}, onOpenDemo: () => {} }));
+  const render = (initialPlaybookId) => renderToString(React.createElement(PlaybookPage, { onOpenStep: () => {}, onOpenDemo: () => {}, initialPlaybookId }));
+  const pb1 = render();
+  const pb2 = render('playbook-02');
+  const pb3 = render('playbook-03');
   const mn = renderToString(React.createElement(ManualPage, { onOpenStep: () => {} }));
-  for (const id of ['PB1-01', 'PB1-05', 'PB2-01', 'PB2-03', 'PB2-06']) assert.match(pb, new RegExp(id));
-  assert.match(pb, /Response Optimizer/);
+  // 탭 세 개는 어느 플레이북을 열어도 상단에 보이고, 본문은 고른 플레이북만 그린다.
+  for (const html of [pb1, pb2, pb3]) {
+    for (const code of ['Playbook-01', 'Playbook-02', 'Playbook-03']) assert.match(html, new RegExp(code));
+    assert.match(html, /role="tablist"/);
+  }
+  for (const id of ['PB1-01', 'PB1-05']) assert.match(pb1, new RegExp(id));
+  assert.doesNotMatch(pb1, /PB2-01/);
+  for (const id of ['PB2-01', 'PB2-03', 'PB2-06']) assert.match(pb2, new RegExp(id));
+  assert.match(pb2, /Response Optimizer/);
+  for (const id of ['PB3-01', 'PB3-02']) assert.match(pb3, new RegExp(id));
+  assert.match(pb3, /사례 바로가기/);
+  const pb = pb1 + pb2 + pb3;
   assert.match(mn, /10단계 · 결과 리포트 작성/);
   assert.doesNotMatch(pb + mn, /NaN|undefined/);
 });
