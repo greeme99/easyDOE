@@ -35,3 +35,19 @@ for (const [name, make] of [['샘플', E.createSampleFilmProject], ['새 실험'
     });
   }
 }
+
+test('앱 상단에 플레이북·사용설명서 메뉴가 있다', async () => {
+  const { default: App } = await server.ssrLoadModule('/src/App.jsx');
+  const html = renderToString(React.createElement(App));
+  assert.match(html, /플레이북/);
+  assert.match(html, /사용설명서/);
+});
+
+test('플레이북·사용설명서 화면이 그려진다', async () => {
+  const { PlaybookPage, ManualPage } = await server.ssrLoadModule('/src/components/GuidePages.jsx');
+  const pb = renderToString(React.createElement(PlaybookPage, { onOpenStep: () => {}, onOpenDemo: () => {} }));
+  const mn = renderToString(React.createElement(ManualPage, { onOpenStep: () => {} }));
+  for (const id of ['PB1-01', 'PB1-02', 'PB1-03', 'PB1-04', 'PB1-05']) assert.match(pb, new RegExp(id));
+  assert.match(mn, /10단계 · 결과 리포트 작성/);
+  assert.doesNotMatch(pb + mn, /NaN|undefined/);
+});

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Save, FolderOpen, PlusCircle, Home } from 'lucide-react';
+import { Save, FolderOpen, PlusCircle, Home, BookOpen, ClipboardList } from 'lucide-react';
 import {
   analyzeDOE,
   createSampleFilmProject,
   createDefaultBlankProject,
 } from './doeEngine';
 import { StartScreen, SaveListModal } from './components/StartScreen';
+import { PlaybookPage, ManualPage } from './components/GuidePages';
+import { getDemo } from './guides/demoProjects';
 import Step01Design from './components/Step01Design';
 import Step02Measurement from './components/Step02Measurement';
 import Step03Graphs from './components/Step03Graphs';
@@ -48,7 +50,7 @@ function loadSavedProjects() {
 export default function App() {
   const [savedProjects, setSavedProjects] = useState(loadSavedProjects);
   const [project, setProject] = useState(() => savedProjects[0] || createSampleFilmProject());
-  const [view, setView] = useState('start'); // 'start' | 'workspace'
+  const [view, setView] = useState('start'); // 'start' | 'workspace' | 'playbook' | 'manual'
   const [currentStep, setCurrentStep] = useState(1);
   const [maxVisitedStep, setMaxVisitedStep] = useState(1);
   const [isDirty, setIsDirty] = useState(false);
@@ -120,6 +122,27 @@ export default function App() {
     setView('workspace');
   };
 
+  // 가이드의 메뉴 경로: 0 = 시작 화면, 1~10 = 현재 실험의 해당 단계
+  const openStepFromGuide = (step) => {
+    if (step === 0) {
+      setView('start');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setView('workspace');
+    goToStep(step);
+  };
+
+  const openDemo = (demoId, step = 1) => {
+    const demo = getDemo(demoId);
+    if (!demo) return;
+    if (isDirty && !window.confirm('저장하지 않은 변경이 있습니다. 데모 실험을 열까요?')) return;
+    setProject(demo.create());
+    setIsDirty(false);
+    setMaxVisitedStep(10);
+    openStepFromGuide(step || 1);
+  };
+
   const handleDeleteProject = (id) => {
     setSavedProjects(prev => prev.filter(p => p.id !== id));
   };
@@ -179,7 +202,13 @@ export default function App() {
             <button onClick={handleStartNew} className="doe-btn doe-btn-secondary text-xs py-2 px-3">
               <PlusCircle size={14} /> 새 실험 시작
             </button>
-            {view === 'workspace' && (
+            <button onClick={() => { setView('playbook'); window.scrollTo({ top: 0 }); }} aria-current={view === 'playbook' ? 'page' : undefined} className="doe-btn doe-btn-secondary text-xs py-2 px-3">
+              <ClipboardList size={14} /> 플레이북
+            </button>
+            <button onClick={() => { setView('manual'); window.scrollTo({ top: 0 }); }} aria-current={view === 'manual' ? 'page' : undefined} className="doe-btn doe-btn-secondary text-xs py-2 px-3">
+              <BookOpen size={14} /> 사용설명서
+            </button>
+            {view !== 'start' && (
               <button onClick={() => setView('start')} className="doe-btn doe-btn-dark text-xs py-2 px-3">
                 <Home size={14} /> 시작 화면
               </button>
@@ -189,6 +218,8 @@ export default function App() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 md:px-6 py-6">
+        {view === 'playbook' && <PlaybookPage onOpenStep={openStepFromGuide} onOpenDemo={openDemo} />}
+        {view === 'manual' && <ManualPage onOpenStep={openStepFromGuide} />}
         {view === 'start' ? (
           <StartScreen
             savedProjects={savedProjects}
@@ -196,7 +227,7 @@ export default function App() {
             onLoadProject={handleLoadProject}
             onOpenSaveModal={() => setShowSaveModal(true)}
           />
-        ) : (
+        ) : view === 'workspace' && (
           <>
             {/* 10-Step Navigation Grid */}
             <nav aria-label="DOE 분석 10단계" className="step-nav-grid mb-6">
