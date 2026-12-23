@@ -1,25 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp } from 'lucide-react';
 import { ParetoSvg } from './SvgCharts';
-import { formatCodedEquation } from './Step04FullModel';
+import { formatCodedEquation, formatUncodedEquation } from '../equations';
 import { actualToCodedVal, predictFromModel } from '../doeEngine';
-
-export function formatUncodedEquation(factors, analysis, responseName = 'Y') {
-  if (!analysis || !analysis.uncoded) return '';
-  const u = analysis.uncoded;
-  const constVal = u.__CONST__ ?? 0;
-  let eq = `${responseName} = ${constVal.toFixed(4)}`;
-  const factorNameMap = {};
-  factors.forEach(f => { factorNameMap[f.symbol] = f.name; });
-
-  Object.entries(u).forEach(([key, val]) => {
-    if (key === '__CONST__' || Math.abs(val) < 1e-8) return;
-    const sign = val >= 0 ? ' + ' : ' − ';
-    const label = key.split('*').map(s => factorNameMap[s] || s).join('·');
-    eq += `${sign}${Math.abs(val).toFixed(4)}·${label}`;
-  });
-  return eq;
-}
 
 export default function Step07MathModel({ project, reducedAnalysis, onPrev, onNext }) {
   const { design, runs } = project;

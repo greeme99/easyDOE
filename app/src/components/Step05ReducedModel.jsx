@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, RotateCcw, Layers } from 'lucide-react';
 import { analyzeDOE, buildPoolingSteps } from '../doeEngine';
-import { formatCodedEquation } from './Step04FullModel';
+import { formatCodedEquation } from '../equations';
 
 export default function Step05ReducedModel({ project, updateProject, reducedAnalysis, onPrev, onNext }) {
   const [selectedToPool, setSelectedToPool] = useState('');

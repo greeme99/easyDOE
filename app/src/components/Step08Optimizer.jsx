@@ -6,7 +6,6 @@ import { ResponseProfileSvg } from './SvgCharts';
 export default function Step08Optimizer({ project, updateProject, reducedAnalysis, onPrev, onNext }) {
   const { design, optimizer } = project;
   const [showFixed, setShowFixed] = useState(false);
-  const [showCI, setShowCI] = useState(false);
 
   const autoResult = useMemo(() => {
     if (!reducedAnalysis) return null;

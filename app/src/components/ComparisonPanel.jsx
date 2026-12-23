@@ -3,7 +3,7 @@ import { BarChart2, TrendingUp, DollarSign, Activity, ChevronRight, Projector } 
 import PlotlyComponent from 'react-plotly.js';
 const Plot = PlotlyComponent.default || PlotlyComponent;
 
-export default function ComparisonPanel({ t, projectList, compareIds }) {
+export default function ComparisonPanel({ t, projectList }) {
   const selectedProjects = projectList || [];
 
   if (selectedProjects.length < 2) {
