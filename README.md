@@ -21,7 +21,7 @@
 - **프로젝트 저장**: 브라우저(localStorage) 저장과 `.doe.json` 파일 내보내기·불러오기
 - **플레이북·사용설명서**: 상단 메뉴. 플레이북은 현장 상황별 사례를 데모 실험으로 따라 하고, 사용설명서는 화면별 사용법·용어를 정리합니다.
 
-> 현재 웹앱은 통계 계산을 모두 브라우저에서 합니다(`app/src/doeEngine.js`). `backend/`(FastAPI)와 Supabase 로그인 코드는 화면에 연결돼 있지 않습니다.
+> 현재 웹앱은 통계 계산을 모두 브라우저에서 합니다(`app/src/doeEngine.js`). `backend/`(FastAPI·Supabase)는 화면에 연결돼 있지 않으며, 쓰이지 않던 화면 쪽 로그인·보관함 코드는 정리했습니다(Git 기록에 남아 있음).
 
 ### 운영 주소
 - https://greeme99.github.io/easyDOE/ (main 병합 시 GitHub Actions가 GitHub Pages로 자동 배포)
@@ -35,7 +35,7 @@
 - **Styling**: Tailwind CSS v4
 - **Visualization**: Plotly.js (`react-plotly.js`), Lucide React
 - **Export / Data**: SheetJS (`xlsx`), jsPDF, html2canvas, PptxGenJS
-- **BaaS**: `@supabase/supabase-js`
+- **BaaS**: `@supabase/supabase-js` (의존성만 남아 있음, 현재 화면에서 사용하지 않음)
 
 ### Backend (`backend/`)
 - **Framework**: FastAPI, Uvicorn, Pydantic
