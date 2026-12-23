@@ -93,7 +93,7 @@ export default function Step09Confirmation({ project, updateProject, reducedAnal
         } else {
           alert('엑셀 파일에서 2개 이상의 수치형 측정값을 찾을 수 없습니다.');
         }
-      } catch (err) {
+      } catch {
         alert('엑셀 파일 파싱에 실패했습니다.');
       }
     };

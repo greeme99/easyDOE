@@ -1,16 +1,7 @@
 import React from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { ParetoSvg, NormalProbSvg } from './SvgCharts';
-
-export function formatCodedEquation(analysis, responseName = 'Y') {
-  if (!analysis) return '';
-  let eq = `${responseName} = ${analysis.factMean.toFixed(3)}`;
-  analysis.activeTerms.forEach(t => {
-    const sign = t.coef >= 0 ? ' + ' : ' − ';
-    eq += `${sign}${Math.abs(t.coef).toFixed(3)}·${t.label}`;
-  });
-  return eq;
-}
+import { formatCodedEquation } from '../equations';
 
 export default function Step04FullModel({ project, updateProject, fullAnalysis, onPrev, onNext }) {
   if (!fullAnalysis) {

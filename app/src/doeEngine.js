@@ -322,7 +322,6 @@ export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
   });
 
   const activeTerms = rawTerms.filter(t => !t.isPooled);
-  const pooledTerms = rawTerms.filter(t => t.isPooled);
 
   const modelSS = activeTerms.reduce((s, t) => s + t.ss, 0);
   const modelDF = activeTerms.length;

@@ -15,12 +15,12 @@ export default function ReportPanel({
   exportFullReport,
   exportLoading
 }) {
+  const [showQr, setShowQr] = React.useState(false);
   if (!analysisResult) return null;
   const diagLines = getAIDiagnosisLines();
   const projectUrl = window.location.href;
   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(projectUrl)}`;
 
-  const [showQr, setShowQr] = React.useState(false);
 
   return (
     <div className="p-4 md:p-8 space-y-8 max-w-5xl mx-auto pb-20 animate-slide-up">

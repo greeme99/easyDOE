@@ -69,7 +69,7 @@ export function SaveListModal({ isOpen, onClose, savedProjects, onSelectProject,
         const parsed = JSON.parse(evt.target.result);
         onImportFile(parsed);
         onClose();
-      } catch (err) {
+      } catch {
         alert('올바른 .doe.json 파일이 아닙니다.');
       }
     };

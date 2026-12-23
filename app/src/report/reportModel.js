@@ -10,8 +10,7 @@ import {
   andersonDarlingTest,
   analyzeResidualsDiagnostics,
 } from '../doeEngine';
-import { formatCodedEquation } from '../components/Step04FullModel';
-import { formatUncodedEquation } from '../components/Step07MathModel';
+import { formatCodedEquation, formatUncodedEquation } from '../equations';
 
 export const RUN_ROWS_PER_PAGE = 16;
 export const TERM_ROWS_PER_PAGE = 14;
