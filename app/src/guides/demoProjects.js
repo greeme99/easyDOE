@@ -1,5 +1,6 @@
 // 플레이북·사용설명서용 데모 실험. 값은 현장 경향을 따른 연습용 데이터다.
 import { generateDesignRuns, createSampleFilmProject, createDefaultBlankProject } from '../doeEngine';
+import { generateRsmDesign } from '../rsmEngine';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -181,6 +182,76 @@ export function createRobustAdhesionDemo() {
   });
 }
 
+function rsmState({ factors, designType, centerPoints, model, noise, responseName, responseUnit, optimizer }) {
+  const runs = generateRsmDesign({ factors, designType, centerPoints }).map((r, i) => {
+    const x = factors.map(f => r.coded[f.symbol]);
+    return { ...r, y: Number((model(...x) + noise[i]).toFixed(2)) };
+  });
+  return { designType, centerPoints, factors, runs, responseName, responseUnit, optimizer: { weight: 1, ...optimizer } };
+}
+
+// 반응 수율 곡률 데모의 후속: 온도·시간 회전형 중심합성설계(13회), 촉매는 1 %로 고정
+export function createReactionCcdDemo() {
+  const base = createReactionCurvatureDemo();
+  return {
+    ...base,
+    id: 'demo_reaction_ccd',
+    name: '반응 수율 반응표면 (온도·시간 CCD)',
+    rsm: rsmState({
+      factors: [
+        { symbol: 'A', name: '반응온도', unit: '℃', lowVal: '70', highVal: '90' },
+        { symbol: 'B', name: '반응시간', unit: 'min', lowVal: '30', highVal: '60' },
+      ],
+      designType: 'ccd_rotatable',
+      centerPoints: 5,
+      model: (a, b) => 80.3 + 5.4 * a + 2.5 * b - 4.5 * a * a - 2.8 * b * b + 0.8 * a * b,
+      noise: [0.3, -0.2, 0.1, -0.4, 0.2, 0.4, -0.3, 0.1, -0.1, 0.2, -0.2, 0.3, 0.0],
+      responseName: '반응 수율',
+      responseUnit: '%',
+      optimizer: { goal: 'maximize', targetVal: 85, lowerBound: 70, upperBound: 85 },
+    }),
+  };
+}
+
+// 스퍼터 막두께: 파워·시간·압력 Box–Behnken(15회). 정상점이 실험 영역 밖에 있다.
+export function createSputterBbdDemo() {
+  const model = (a, b, c) => 100 + 13.9 * a + 11.1 * b - 6.4 * c - 3.2 * a * a - 0.5 * b * b - 5.6 * c * c + 1.2 * a * b + 0.4 * a * c - 0.3 * b * c;
+  const factors = [
+    { symbol: 'A', name: '파워', unit: 'W', type: 'numeric', lowVal: '150', highVal: '250', currentVal: '200' },
+    { symbol: 'B', name: '증착시간', unit: 'min', type: 'numeric', lowVal: '6', highVal: '10', currentVal: '8' },
+    { symbol: 'C', name: '압력', unit: 'mTorr', type: 'numeric', lowVal: '2', highVal: '6', currentVal: '4' },
+  ];
+  const y = {};
+  const corner = [0.3, -0.2, 0.2, -0.3, 0.1, 0.2, -0.1, 0.3];
+  for (let i = 0; i < 8; i++) y[`std_${i + 1}`] = Number((model(sign(i, 0), sign(i, 1), sign(i, 2)) + corner[i]).toFixed(2));
+  const base = makeProject({
+    id: 'demo_sputter_bbd',
+    name: '스퍼터 막두께 반응표면 (Box–Behnken)',
+    tag: '데모',
+    factors,
+    y,
+    responseName: '막두께',
+    responseUnit: 'nm',
+    pooledKeys: ['ABC'],
+    optimizer: { goal: 'target', targetVal: 100, lowerBound: 95, upperBound: 105, selectedCoded: [] },
+    confirmation: { count: 5, values: [] },
+    reportTitle: '스퍼터 막두께 실험 보고서',
+  });
+  return {
+    ...base,
+    rsm: rsmState({
+      factors: factors.map(({ symbol, name, unit, lowVal, highVal }) => ({ symbol, name, unit, lowVal, highVal })),
+      designType: 'bbd',
+      centerPoints: 3,
+      model,
+      noise: [0.4, -0.3, 0.2, -0.5, 0.1, 0.3, -0.2, 0.4, -0.4, 0.2, -0.1, 0.3, 0.2, -0.3, 0.1],
+      responseName: '막두께',
+      responseUnit: 'nm',
+      optimizer: { goal: 'target', targetVal: 100, lowerBound: 95, upperBound: 105 },
+    }),
+  };
+}
+
 export const DEMO_PROJECTS = [
   { id: 'demo_film', label: '필름 접착강도 (2³ × 2반복, 목표 49 kgf)', note: '기본 사례. 순차 풀링과 망목 최적화, 재현 실험 30회까지 들어 있습니다.', create: createSampleFilmProject },
   { id: 'demo_reaction_curvature', label: '반응 수율 곡률 확인 (2³ + 중심점 4)', note: '중심점이 모서리보다 높아 곡률(Ct Pt)이 유의하게 나옵니다.', create: createReactionCurvatureDemo },
@@ -188,6 +259,8 @@ export const DEMO_PROJECTS = [
   { id: 'demo_injection_length', label: '사출 하우징 길이 (2⁴ + 중심점 3)', note: '목표 50.00 mm보다 짧게 나오는 길이를 보압·수지온도로 맞춥니다.', create: createInjectionLengthDemo },
   { id: 'demo_press_block', label: '프레스 스프링백, 일자 블록 (2³ × 2일)', note: '하루 8회씩 이틀 실험하고, 일자를 범주형 인자로 둬 날짜 영향을 분리합니다.', create: createPressBlockDemo },
   { id: 'demo_robust_adhesion', label: '접착 강도 강건 조건 (제어 2 × 잡음 1, 2반복)', note: '습도(잡음)가 흔들려도 강도가 덜 변하는 경화온도를 고릅니다.', create: createRobustAdhesionDemo },
+  { id: 'demo_reaction_ccd', label: '반응 수율 반응표면 (온도·시간 CCD 13회)', note: '곡률 데모의 후속 실험입니다. 정상점이 실험 영역 안의 최대점입니다.', create: createReactionCcdDemo },
+  { id: 'demo_sputter_bbd', label: '스퍼터 막두께 반응표면 (Box–Behnken 15회)', note: '정상점이 실험 영역 밖이라 최적화로 목표 100 nm를 맞춥니다.', create: createSputterBbdDemo },
   { id: 'demo_gas_categorical', label: '공정 수율, 가스 종류 범주형 (2³)', note: '범주형 인자(N2/O2)가 섞인 실험입니다. 중심점은 쓸 수 없습니다.', create: createDefaultBlankProject },
 ];
 

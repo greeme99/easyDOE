@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { ParetoSvg, NormalProbSvg } from './SvgCharts';
 import { formatCodedEquation } from '../equations';
 
-export default function Step04FullModel({ project, updateProject, fullAnalysis, onPrev, onNext }) {
+export default function Step04FullModel({ project, updateProject, fullAnalysis, onPrev, onNext, onOpenRsm }) {
   if (!fullAnalysis) {
     return (
       <div className="doe-card text-center py-12">
@@ -223,6 +223,20 @@ export default function Step04FullModel({ project, updateProject, fullAnalysis, 
             </tbody>
           </table>
         </div>
+
+        {fullAnalysis.curvature && (
+          <div className="doe-callout mb-3" role="status">
+            <strong>곡률 (Ct Pt):</strong> 계수 {fullAnalysis.curvature.coef.toFixed(3)}, p값 {fullAnalysis.curvature.pVal !== null ? (fullAnalysis.curvature.pVal < 0.001 ? '< 0.001' : fullAnalysis.curvature.pVal.toFixed(3)) : '-'}.{' '}
+            {fullAnalysis.curvature.significant
+              ? '곡률이 유의합니다. 2수준 직선 모형으로는 최적점을 찾기 어렵습니다.'
+              : '곡률이 유의하지 않아 직선 모형으로 충분합니다.'}
+            {fullAnalysis.curvature.significant && onOpenRsm && (
+              <div className="mt-2">
+                <button type="button" onClick={onOpenRsm} className="doe-btn doe-btn-primary text-xs py-1.5 px-3">반응표면 실험으로 이어가기</button>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="doe-callout">
           <strong>수학적 모형 (풀링 전):</strong>{' '}

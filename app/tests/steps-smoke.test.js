@@ -41,6 +41,20 @@ test('앱 상단에 플레이북·사용설명서 메뉴가 있다', async () =>
   const html = renderToString(React.createElement(App));
   assert.match(html, /플레이북/);
   assert.match(html, /사용설명서/);
+  assert.match(html, /반응표면/);
+});
+
+test('반응표면 화면이 데모와 빈 상태에서 그려진다', async () => {
+  const { default: RsmPage } = await server.ssrLoadModule('/src/components/RsmPage.jsx');
+  const D = await server.ssrLoadModule('/src/guides/demoProjects.js');
+  for (const id of ['demo_reaction_ccd', 'demo_sputter_bbd']) {
+    const html = renderToString(React.createElement(RsmPage, { project: D.getDemo(id).create(), updateProject: () => {} }));
+    assert.match(html, /정상점/);
+    assert.match(html, /최적 조건/);
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, ' '), /NaN|Infinity/);
+  }
+  const blank = renderToString(React.createElement(RsmPage, { project: E.createDefaultBlankProject(), updateProject: () => {} }));
+  assert.match(blank, /설계/);
 });
 
 test('플레이북·사용설명서 화면이 그려진다', async () => {

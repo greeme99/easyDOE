@@ -11,17 +11,18 @@ const E = await server.ssrLoadModule('/src/doeEngine.js');
 const { DEMO_PROJECTS, getDemo } = await server.ssrLoadModule('/src/guides/demoProjects.js');
 const { PLAYBOOKS } = await server.ssrLoadModule('/src/guides/playbooks.js');
 const { MANUAL_TOPICS } = await server.ssrLoadModule('/src/guides/manual.js');
+const R = await server.ssrLoadModule('/src/rsmEngine.js');
 
 const scenarios = PLAYBOOKS.flatMap(pb => pb.chapters.flatMap(ch => ch.scenarios));
-const validStep = s => Number.isInteger(s) && s >= 0 && s <= 10;
+const validStep = s => Number.isInteger(s) && s >= 0 && s <= 11; // 11 = 반응표면 화면
 
-test('모든 메뉴 경로가 실제 화면(시작 0, 1~10단계)으로 이어진다', () => {
+test('모든 메뉴 경로가 실제 화면(시작 0, 1~10단계, 반응표면 11)으로 이어진다', () => {
   for (const item of [...scenarios, ...MANUAL_TOPICS]) {
     assert.ok(item.path.length > 0, item.id);
     item.path.forEach(p => assert.ok(validStep(p.step), `${item.id} → ${p.step}`));
   }
   MANUAL_TOPICS.forEach(t => assert.ok(validStep(t.step)));
-  assert.deepEqual(MANUAL_TOPICS.map(t => t.step), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(MANUAL_TOPICS.map(t => t.step), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 });
 
 test('사례·주제 ID가 전역에서 유일하다', () => {
@@ -120,6 +121,24 @@ const COMPUTE = {
     const actual = opt.coded.map((c, i) => E.codedToActualVal(p.design.factors[i], c));
     assert.deepEqual(actual, [120, 30, 80]);
     return { cLow: cEff(-1), cHigh: cEff(1), effAC: red.activeTerms.find(t => t.key === 'AC').effect.toFixed(2), optY: opt.yHat.toFixed(2) };
+  },
+  'PB3-01': () => {
+    const { rsm } = getDemo('demo_reaction_ccd').create();
+    const m = R.fitQuadratic({ factors: rsm.factors, runs: rsm.runs });
+    const sp = R.stationaryPoint(m, R.axialDistance('ccd_rotatable', 2));
+    assert.equal(sp.type, 'maximum');
+    assert.ok(sp.inside);
+    return { r2Adj: m.r2Adj.toFixed(2), lofP: m.lackOfFit.pVal.toFixed(3), spTemp: sp.actual[0].toFixed(2), spTime: sp.actual[1].toFixed(2), spY: sp.yHat.toFixed(2) };
+  },
+  'PB3-02': () => {
+    const { rsm } = getDemo('demo_sputter_bbd').create();
+    const m = R.fitQuadratic({ factors: rsm.factors, runs: rsm.runs });
+    assert.equal(R.stationaryPoint(m, 1).inside, false);
+    const o = R.optimizeQuadratic(m, rsm.optimizer);
+    return {
+      r2Pred: m.r2Pred.toFixed(2), pB2: m.coefficients.find(c => c.key === 'B²').pVal.toFixed(3),
+      optPower: String(o.actual[0]), optTime: String(o.actual[1]), optPressure: String(o.actual[2]), optY: o.yHat.toFixed(3),
+    };
   },
 };
 

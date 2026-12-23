@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Save, FolderOpen, PlusCircle, Home, BookOpen, ClipboardList } from 'lucide-react';
+import { Save, FolderOpen, PlusCircle, Home, BookOpen, ClipboardList, Layers } from 'lucide-react';
 import {
   analyzeDOE,
   createSampleFilmProject,
@@ -7,6 +7,7 @@ import {
 } from './doeEngine';
 import { StartScreen, SaveListModal } from './components/StartScreen';
 import { PlaybookPage, ManualPage } from './components/GuidePages';
+import RsmPage from './components/RsmPage';
 import { getDemo } from './guides/demoProjects';
 import Step01Design from './components/Step01Design';
 import Step02Measurement from './components/Step02Measurement';
@@ -20,6 +21,7 @@ import Step09Confirmation from './components/Step09Confirmation';
 import Step10Report from './components/Step10Report';
 
 const LS_PROJECTS_KEY = 'doe_lab_saved_projects_v2';
+const RSM_STEP = 11;
 
 const STEP_ITEMS = [
   { id: 1, title: '실험설계' },
@@ -50,7 +52,7 @@ function loadSavedProjects() {
 export default function App() {
   const [savedProjects, setSavedProjects] = useState(loadSavedProjects);
   const [project, setProject] = useState(() => savedProjects[0] || createSampleFilmProject());
-  const [view, setView] = useState('start'); // 'start' | 'workspace' | 'playbook' | 'manual'
+  const [view, setView] = useState('start'); // 'start' | 'workspace' | 'playbook' | 'manual' | 'rsm'
   const [currentStep, setCurrentStep] = useState(1);
   const [maxVisitedStep, setMaxVisitedStep] = useState(1);
   const [isDirty, setIsDirty] = useState(false);
@@ -122,8 +124,13 @@ export default function App() {
     setView('workspace');
   };
 
-  // 가이드의 메뉴 경로: 0 = 시작 화면, 1~10 = 현재 실험의 해당 단계
+  // 가이드의 메뉴 경로: 0 = 시작 화면, 1~10 = 현재 실험의 해당 단계, 11 = 반응표면
   const openStepFromGuide = (step) => {
+    if (step === RSM_STEP) {
+      setView('rsm');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     if (step === 0) {
       setView('start');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -205,6 +212,9 @@ export default function App() {
             <button onClick={() => { setView('playbook'); window.scrollTo({ top: 0 }); }} aria-current={view === 'playbook' ? 'page' : undefined} className="doe-btn doe-btn-secondary text-xs py-2 px-3">
               <ClipboardList size={14} /> 플레이북
             </button>
+            <button onClick={() => { setView('rsm'); window.scrollTo({ top: 0 }); }} aria-current={view === 'rsm' ? 'page' : undefined} className="doe-btn doe-btn-secondary text-xs py-2 px-3">
+              <Layers size={14} /> 반응표면
+            </button>
             <button onClick={() => { setView('manual'); window.scrollTo({ top: 0 }); }} aria-current={view === 'manual' ? 'page' : undefined} className="doe-btn doe-btn-secondary text-xs py-2 px-3">
               <BookOpen size={14} /> 사용설명서
             </button>
@@ -220,6 +230,7 @@ export default function App() {
       <main className="max-w-7xl mx-auto px-4 md:px-6 py-6">
         {view === 'playbook' && <PlaybookPage onOpenStep={openStepFromGuide} onOpenDemo={openDemo} />}
         {view === 'manual' && <ManualPage onOpenStep={openStepFromGuide} />}
+        {view === 'rsm' && <RsmPage project={project} updateProject={updateProject} />}
         {view === 'start' ? (
           <StartScreen
             savedProjects={savedProjects}
@@ -257,7 +268,7 @@ export default function App() {
               <Step03Graphs project={project} fullAnalysis={fullAnalysis} onPrev={() => goToStep(2)} onNext={() => goToStep(4)} />
             )}
             {currentStep === 4 && (
-              <Step04FullModel project={project} updateProject={updateProject} fullAnalysis={fullAnalysis} onPrev={() => goToStep(3)} onNext={() => goToStep(5)} />
+              <Step04FullModel project={project} updateProject={updateProject} fullAnalysis={fullAnalysis} onPrev={() => goToStep(3)} onNext={() => goToStep(5)} onOpenRsm={() => openStepFromGuide(RSM_STEP)} />
             )}
             {currentStep === 5 && (
               <Step05ReducedModel project={project} updateProject={updateProject} reducedAnalysis={reducedAnalysis} onPrev={() => goToStep(4)} onNext={() => goToStep(6)} />
