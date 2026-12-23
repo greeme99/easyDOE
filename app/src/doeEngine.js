@@ -937,7 +937,7 @@ export function createSampleFilmProject() {
       upperBound: 54,
       weight: 1,
       fixedFactors: {},
-      selectedCoded: [0, 0.25, 0],
+      selectedCoded: [0.85, -0.6, 1],
     },
     confirmation: {
       count: 30,

@@ -18,14 +18,20 @@
   8. **최적화 (Optimizer)**: 목표 수율 달성을 위한 최적 인자 조합(Golden Solution) 도출
   9. **검증 (Confirmation)**: 재현 실험 결과와 모델 예측치 비교 검증
   10. **보고서 (Report)**: 분석 결과 및 차트 내보내기 (PDF, PPTX, Excel)
-- **프로젝트 관리 및 인증**: Supabase 연동 프로젝트 보관함 및 사용자 인증 (환경 변수 미설정 시 Local Mode로 동작)
+- **프로젝트 저장**: 브라우저(localStorage) 저장과 `.doe.json` 파일 내보내기·불러오기
+- **플레이북·사용설명서**: 상단 메뉴. 플레이북은 현장 상황별 사례를 데모 실험으로 따라 하고, 사용설명서는 화면별 사용법·용어를 정리합니다.
+
+> 현재 웹앱은 통계 계산을 모두 브라우저에서 합니다(`app/src/doeEngine.js`). `backend/`(FastAPI)와 Supabase 로그인 코드는 화면에 연결돼 있지 않습니다.
+
+### 운영 주소
+- https://greeme99.github.io/easyDOE/ (main 병합 시 GitHub Actions가 GitHub Pages로 자동 배포)
 
 ---
 
 ## 기술 스택
 
 ### Frontend (`app/`)
-- **Framework / Build**: React 19, Vite 8 (`base: '/DOE/doe/'`)
+- **Framework / Build**: React 19, Vite 8 (`base: '/easyDOE/'`)
 - **Styling**: Tailwind CSS v4
 - **Visualization**: Plotly.js (`react-plotly.js`), Lucide React
 - **Export / Data**: SheetJS (`xlsx`), jsPDF, html2canvas, PptxGenJS
@@ -81,6 +87,7 @@ npm run dev
 ```
 - 접속 URL: `http://localhost:5173/easyDOE/`
 - 프로덕션 빌드: `npm run build` (`app/dist/` 생성)
+- 검사: `npm run lint`, `npm test` (엔진 대조, 10단계 화면 렌더링, 플레이북 수치 재현). PR마다 CI가 같은 검사를 돌립니다.
 
 #### Backend (`backend/`)
 Python 3.12+ 환경을 권장합니다.
@@ -132,4 +139,5 @@ python -m venv .venv
 ## 관련 문서
 
 - [USER_GUIDE.md](./USER_GUIDE.md) — 단계별 사용 방법 및 팁
-- [DEPLOYMENT.md](./DEPLOYMENT.md) — Vercel / Render / Supabase 배포 가이드
+- [DEPLOYMENT.md](./DEPLOYMENT.md) — Vercel / Render / Supabase 배포 가이드 (백엔드 연결 시)
+- [docs/E2E_시나리오북.md](./docs/E2E_시나리오북.md) — E2E 테스트 시나리오와 점검 결과
