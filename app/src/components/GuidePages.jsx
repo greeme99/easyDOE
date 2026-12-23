@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ArrowRight, PlayCircle } from 'lucide-react';
 import { PLAYBOOKS } from '../guides/playbooks';
 import { MANUAL_TOPICS } from '../guides/manual';
@@ -22,22 +22,79 @@ function ScreenPath({ path, onOpenStep }) {
   );
 }
 
-export function PlaybookPage({ onOpenStep, onOpenDemo }) {
+// 다른 화면(데모 실험)에 갔다가 돌아와도 보던 플레이북 탭을 그대로 연다.
+let lastPlaybookId = null;
+function rememberPlaybook(id) {
+  lastPlaybookId = id;
+}
+
+function countScenarios(pb) {
+  return pb.chapters.reduce((n, ch) => n + ch.scenarios.length, 0);
+}
+
+function scrollToId(id) {
+  const el = typeof document !== 'undefined' ? document.getElementById(id) : null;
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function PlaybookPage({ onOpenStep, onOpenDemo, initialPlaybookId }) {
+  const [activeId, setActiveId] = useState(() => {
+    const wanted = initialPlaybookId || lastPlaybookId;
+    return PLAYBOOKS.some(pb => pb.id === wanted) ? wanted : PLAYBOOKS[0].id;
+  });
+  const selectPlaybook = (id) => {
+    rememberPlaybook(id);
+    setActiveId(id);
+  };
+  const pb = PLAYBOOKS.find(p => p.id === activeId) || PLAYBOOKS[0];
+
   return (
     <div className="max-w-5xl mx-auto">
       <div className="doe-hero">
         <div className="doe-eyebrow">PLAYBOOK</div>
         <h2 className="font-editorial text-2xl font-normal text-[#ffffff] mb-1">플레이북 · 현장 상황별 사례</h2>
         <p className="text-sm text-[#e0e7ff]">현장 질문 하나를 데모 실험으로 끝까지 따라 합니다. 결과 수치는 easyDOE 엔진으로 계산한 값입니다.</p>
+        <div role="tablist" aria-label="플레이북 선택" className="flex flex-wrap gap-2 mt-4">
+          {PLAYBOOKS.map(p => {
+            const selected = p.id === pb.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                role="tab"
+                id={`${p.id}-tab`}
+                aria-selected={selected}
+                aria-controls={`${p.id}-panel`}
+                onClick={() => selectPlaybook(p.id)}
+                className={`text-left rounded-lg px-3 py-2 border transition-colors ${selected ? 'bg-[#ffffff] border-[#ffffff] text-[#1e293b]' : 'bg-transparent border-[#c7d2fe] text-[#ffffff] hover:bg-[#ffffff1a]'}`}
+              >
+                <span className={`block text-xs font-mono-num ${selected ? 'text-[#4555a2]' : 'text-[#c7d2fe]'}`}>{p.code} · 사례 {countScenarios(p)}건</span>
+                <span className="block text-sm font-semibold">{p.title}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
-      {PLAYBOOKS.map(pb => (
-        <section key={pb.id} id={pb.id} aria-labelledby={`${pb.id}-title`} className="mb-8">
-          <div className="doe-card">
+      {[pb].map(pb => (
+        <section key={pb.id} id={`${pb.id}-panel`} role="tabpanel" aria-labelledby={`${pb.id}-tab`} className="mb-8">
+          <div className="doe-card" id={pb.id}>
             <div className="text-xs font-mono-num text-[#4555a2] mb-1">{pb.code}</div>
             <h3 id={`${pb.id}-title`} className="font-editorial text-xl text-[#1e293b] mb-2">{pb.title}</h3>
             <p className="text-sm text-[#475569] mb-1">{pb.summary}</p>
             <p className="text-xs text-[#64748b]">대상: {pb.audience}</p>
             <p className="text-xs text-[#64748b] mt-1">데모 데이터는 현장 경향을 따른 연습용 값입니다.</p>
+            <nav aria-label={`${pb.code} 사례 목록`} className="mt-3 border-t border-[#e2e8f0] pt-3">
+              <div className="text-xs font-semibold text-[#475569] mb-2">사례 바로가기</div>
+              <ul className="space-y-1">
+                {pb.chapters.flatMap(ch => ch.scenarios).map(s => (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => scrollToId(s.id)} className="text-left text-sm text-[#4555a2] hover:text-[#1e293b] hover:underline underline-offset-2">
+                      <span className="font-mono-num mr-2">{s.id}</span>{s.question}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
           </div>
           {pb.chapters.map(ch => (
             <div key={ch.id} className="mb-6">
