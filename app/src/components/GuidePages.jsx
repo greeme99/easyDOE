@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, ClipboardList, ArrowRight, PlayCircle } from 'lucide-react';
+import { ArrowRight, PlayCircle } from 'lucide-react';
 import { PLAYBOOKS } from '../guides/playbooks';
 import { MANUAL_TOPICS } from '../guides/manual';
 import { getDemo } from '../guides/demoProjects';
@@ -125,4 +125,3 @@ export function ManualPage({ onOpenStep }) {
   );
 }
 
-export const GUIDE_ICONS = { playbook: ClipboardList, manual: BookOpen };
