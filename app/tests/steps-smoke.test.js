@@ -47,7 +47,8 @@ test('플레이북·사용설명서 화면이 그려진다', async () => {
   const { PlaybookPage, ManualPage } = await server.ssrLoadModule('/src/components/GuidePages.jsx');
   const pb = renderToString(React.createElement(PlaybookPage, { onOpenStep: () => {}, onOpenDemo: () => {} }));
   const mn = renderToString(React.createElement(ManualPage, { onOpenStep: () => {} }));
-  for (const id of ['PB1-01', 'PB1-02', 'PB1-03', 'PB1-04', 'PB1-05']) assert.match(pb, new RegExp(id));
+  for (const id of ['PB1-01', 'PB1-05', 'PB2-01', 'PB2-03', 'PB2-06']) assert.match(pb, new RegExp(id));
+  assert.match(pb, /Response Optimizer/);
   assert.match(mn, /10단계 · 결과 리포트 작성/);
   assert.doesNotMatch(pb + mn, /NaN|undefined/);
 });

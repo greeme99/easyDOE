@@ -52,17 +52,27 @@ export function PlaybookPage({ onOpenStep, onOpenDemo }) {
                     </h5>
                     <dl className="text-sm text-[#475569] space-y-2">
                       <div><dt className="font-semibold inline">화면: </dt><dd className="inline"><ScreenPath path={s.path} onOpenStep={onOpenStep} /></dd></div>
-                      <div>
-                        <dt className="font-semibold inline">테스트 데이터: </dt>
-                        <dd className="inline">{demo.label} <span className="text-xs text-[#64748b]">({demo.note})</span></dd>
-                        <div className="mt-1">
-                          <button type="button" onClick={() => onOpenDemo(s.demo, s.path[0].step)} className="doe-btn doe-btn-secondary text-xs py-1.5 px-3">
-                            <PlayCircle size={14} /> 데모 실험 열기
-                          </button>
+                      {demo && (
+                        <div>
+                          <dt className="font-semibold inline">테스트 데이터: </dt>
+                          <dd className="inline">{demo.label} <span className="text-xs text-[#64748b]">({demo.note})</span></dd>
+                          <div className="mt-1">
+                            <button type="button" onClick={() => onOpenDemo(s.demo, s.path[0].step)} className="doe-btn doe-btn-secondary text-xs py-1.5 px-3">
+                              <PlayCircle size={14} /> 데모 실험 열기
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      )}
                       <div><dt className="font-semibold inline">준비: </dt><dd className="inline">{s.setup}</dd></div>
                       <div><dt className="font-semibold">진행</dt><dd><ol style={listStyle}>{s.steps.map(x => <li key={x}>{x}</li>)}</ol></dd></div>
+                      {s.table && (
+                        <div className="doe-table-wrap">
+                          <table className="doe-table text-xs">
+                            <thead><tr>{s.table.headers.map(h => <th key={h}>{h}</th>)}</tr></thead>
+                            <tbody>{s.table.rows.map(r => <tr key={r.join('|')}>{r.map((c, i) => <td key={i} className="text-left">{c}</td>)}</tr>)}</tbody>
+                          </table>
+                        </div>
+                      )}
                       <div><dt className="font-semibold">결과</dt><dd>{s.result}</dd></div>
                       <div><dt className="font-semibold">의미</dt><dd>{s.meaning}</dd></div>
                       <div><dt className="font-semibold">의사결정</dt><dd>{s.decision}</dd></div>

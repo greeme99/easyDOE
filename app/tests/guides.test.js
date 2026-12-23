@@ -30,7 +30,7 @@ test('사례·주제 ID가 전역에서 유일하다', () => {
 });
 
 test('사례가 가리키는 데모 실험이 있고 분석이 된다', () => {
-  scenarios.forEach(s => assert.ok(getDemo(s.demo), s.id));
+  scenarios.filter(s => s.demo).forEach(s => assert.ok(getDemo(s.demo), s.id));
   DEMO_PROJECTS.forEach(d => {
     const p = d.create();
     assert.ok(E.analyzeDOE({ factors: p.design.factors, runs: p.runs, pooledKeys: p.pooledKeys }), d.id);
@@ -84,9 +84,50 @@ const COMPUTE = {
     assert.deepEqual(actual, [175.5, 'N2', 8.875]);
     return { effA: eff(full, 'A'), effB: eff(full, 'B'), effAC: eff(full, 'AC'), optY: opt.yHat.toFixed(2) };
   },
+  'PB2-02': () => {
+    const { p } = analyses('demo_film');
+    const seq = seed => E.generateDesignRuns({ factors: p.design.factors, replicates: 2, randomize: true, seed })
+      .slice(0, 5).map(r => r.stdOrder).join(' → ');
+    // 무작위 순서로 입력해도 분석 결과는 같다
+    const yMap = Object.fromEntries(p.runs.map(r => [r.id, r.y]));
+    const shuffled = E.generateDesignRuns({ factors: p.design.factors, replicates: 2, randomize: true, seed: 1, existingY: yMap });
+    const a1 = E.analyzeDOE({ factors: p.design.factors, runs: p.runs });
+    const a2 = E.analyzeDOE({ factors: p.design.factors, runs: shuffled });
+    assert.equal(a1.errorSS.toFixed(6), a2.errorSS.toFixed(6));
+    return { seq1: seq(1), seq2: seq(2) };
+  },
+  'PB2-03': () => {
+    const { full, red, opt, p } = analyses('demo_injection_length');
+    const actual = opt.coded.map((c, i) => E.codedToActualVal(p.design.factors[i], c));
+    assert.deepEqual(actual, [90, 297, 78, 12]);
+    return {
+      effA: full.termResults.find(t => t.key === 'A').effect.toFixed(3), effB: full.termResults.find(t => t.key === 'B').effect.toFixed(3),
+      effAD: full.termResults.find(t => t.key === 'AD').effect.toFixed(3), effC: full.termResults.find(t => t.key === 'C').effect.toFixed(3),
+      curvP: red.curvature.pVal.toFixed(3), r2Adj: red.r2Adj.toFixed(2), optY: opt.yHat.toFixed(3),
+    };
+  },
+  'PB2-04': () => {
+    const { p, red, opt } = analyses('demo_press_block');
+    const d = red.activeTerms.find(t => t.key === 'D');
+    const actual = opt.coded.map((c, i) => E.codedToActualVal(p.design.factors[i], c));
+    assert.deepEqual(actual, [0, 6, 1, '1일차']);
+    return { effD: d.effect.toFixed(3), pD: d.pVal.toFixed(3), effA: red.activeTerms.find(t => t.key === 'A').effect.toFixed(3), optY: opt.yHat.toFixed(3) };
+  },
+  'PB2-05': () => {
+    const { p, red, opt } = analyses('demo_robust_adhesion');
+    const mean = f => { const v = p.runs.filter(f).map(r => Number(r.y)); return v.reduce((x, y) => x + y, 0) / v.length; };
+    const cEff = a => (mean(r => r.coded.A === a && r.coded.C === 1) - mean(r => r.coded.A === a && r.coded.C === -1)).toFixed(2);
+    const actual = opt.coded.map((c, i) => E.codedToActualVal(p.design.factors[i], c));
+    assert.deepEqual(actual, [120, 30, 80]);
+    return { cLow: cEff(-1), cHigh: cEff(1), effAC: red.activeTerms.find(t => t.key === 'AC').effect.toFixed(2), optY: opt.yHat.toFixed(2) };
+  },
 };
 
-for (const s of scenarios) {
+test('수치가 없는 사례(표·의사결정)는 계산 규칙 없이도 표가 있다', () => {
+  scenarios.filter(s => !s.figures).forEach(s => assert.ok(s.table && s.table.rows.length > 0, s.id));
+});
+
+for (const s of scenarios.filter(x => x.figures)) {
   test(`${s.id} 본문 수치가 엔진 계산과 같다`, () => {
     assert.ok(COMPUTE[s.id], `${s.id} 계산 규칙 없음`);
     const got = COMPUTE[s.id]();

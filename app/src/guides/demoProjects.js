@@ -87,10 +87,107 @@ export function createSmtScreeningDemo() {
   });
 }
 
+const sign = (i, j) => (((i >> j) & 1) ? 1 : -1);
+
+// 사출 하우징 길이: 2⁴ + 중심점 3 (19회). 목표 50.00 mm보다 짧게 나오는 현재 조건을 맞춘다.
+export function createInjectionLengthDemo() {
+  const noise = [0.003, -0.002, 0.001, -0.003, 0.002, 0.000, -0.001, 0.002, -0.002, 0.001, 0.003, -0.001, 0.000, -0.002, 0.002, -0.001];
+  const y = {};
+  for (let i = 0; i < 16; i++) {
+    const [a, b, c, d] = [0, 1, 2, 3].map(j => sign(i, j));
+    const v = 49.960 + 0.0445 * a + 0.0205 * b - 0.007 * c + 0.005 * d + 0.0105 * a * d + noise[i];
+    y[`std_${i + 1}`] = Number(v.toFixed(3));
+  }
+  Object.assign(y, { std_17: 49.962, std_18: 49.958, std_19: 49.961 });
+  return makeProject({
+    id: 'demo_injection_length',
+    name: '사출 하우징 길이 목표 맞추기 (2⁴ + 중심점 3)',
+    tag: '데모',
+    factors: [
+      { symbol: 'A', name: '보압', unit: 'MPa', type: 'numeric', lowVal: '70', highVal: '90', currentVal: '80' },
+      { symbol: 'B', name: '수지온도', unit: '℃', type: 'numeric', lowVal: '285', highVal: '305', currentVal: '295' },
+      { symbol: 'C', name: '금형온도', unit: '℃', type: 'numeric', lowVal: '70', highVal: '90', currentVal: '80' },
+      { symbol: 'D', name: '냉각시간', unit: 's', type: 'numeric', lowVal: '10', highVal: '20', currentVal: '15' },
+    ],
+    centerPoints: 3,
+    y,
+    responseName: '하우징 길이',
+    responseUnit: 'mm',
+    pooledKeys: ['ABC', 'ABD', 'ACD', 'BCD', 'ABCD', 'AB', 'AC', 'BC', 'BD', 'CD'],
+    optimizer: { goal: 'target', targetVal: 50, lowerBound: 49.95, upperBound: 50.05, selectedCoded: [] },
+    confirmation: { count: 5, values: [] },
+    reportTitle: '사출 하우징 길이 2⁴ 요인실험 보고서',
+  });
+}
+
+// 프레스 스프링백: 2³ 조합을 이틀(블록)에 한 번씩. 일자를 범주형 인자 D로 둔다.
+export function createPressBlockDemo() {
+  const noise = [0.05, -0.04, -0.03, 0.06, 0.02, -0.05, 0.03, -0.02, -0.04, 0.03, 0.05, -0.06, 0.01, 0.04, -0.03, 0.02];
+  const y = {};
+  for (let i = 0; i < 16; i++) {
+    const [a, b, c, d] = [0, 1, 2, 3].map(j => sign(i, j));
+    const v = 1.20 + 0.465 * a + 0.30 * b + 0.095 * c + 0.075 * a * c + 0.02 * d + noise[i];
+    y[`std_${i + 1}`] = Number(v.toFixed(2));
+  }
+  return makeProject({
+    id: 'demo_press_block',
+    name: '프레스 스프링백, 일자 블록 (2³ × 2일)',
+    tag: '데모',
+    factors: [
+      { symbol: 'A', name: '하사점보정', unit: 'mm', type: 'numeric', lowVal: '0', highVal: '0.1', currentVal: '0.05' },
+      { symbol: 'B', name: '클리어런스', unit: '%t', type: 'numeric', lowVal: '6', highVal: '10', currentVal: '8' },
+      { symbol: 'C', name: '펀치R', unit: 'mm', type: 'numeric', lowVal: '1', highVal: '3', currentVal: '2' },
+      { symbol: 'D', name: '실험일', unit: '-', type: 'categorical', lowVal: '1일차', highVal: '2일차', currentVal: '1일차' },
+    ],
+    y,
+    responseName: '스프링백 각도',
+    responseUnit: '°',
+    pooledKeys: ['AD', 'BD', 'CD', 'ABD', 'ACD', 'BCD', 'ABCD', 'ABC', 'AB', 'BC'],
+    optimizer: { goal: 'minimize', targetVal: 0, lowerBound: 0.3, upperBound: 2.0, selectedCoded: [], fixedFactors: { D: { fixed: true, codedVal: -1 } } },
+    confirmation: { count: 5, values: [] },
+    reportTitle: '프레스 스프링백 블록 실험 보고서',
+  });
+}
+
+// 접착 강도 강건 조건: 제어 인자 A·B와 잡음 인자 C(습도). 경화온도가 높으면 습도 영향이 줄어든다.
+export function createRobustAdhesionDemo() {
+  const y = {};
+  const noise = [0.2, -0.3, 0.1, 0.3, -0.2, 0.2, -0.1, -0.2];  // 1회차
+  for (let i = 0; i < 8; i++) {
+    const [a, b, c] = [0, 1, 2].map(j => sign(i, j));
+    const v = 42.0 + 1.5 * a + 2.0 * b - 3.0 * c + 2.4 * a * c + noise[i];
+    y[`std_${i + 1}`] = Number(v.toFixed(1));
+  }
+  return makeProject({
+    id: 'demo_robust_adhesion',
+    name: '접착 강도 강건 조건 (제어 2 × 잡음 1)',
+    tag: '데모',
+    factors: [
+      { symbol: 'A', name: '경화온도', unit: '℃', type: 'numeric', lowVal: '80', highVal: '120', currentVal: '100' },
+      { symbol: 'B', name: '도포량', unit: 'g/m²', type: 'numeric', lowVal: '20', highVal: '30', currentVal: '25' },
+      { symbol: 'C', name: '습도(잡음)', unit: '%RH', type: 'numeric', lowVal: '40', highVal: '80', currentVal: '60' },
+    ],
+    replicates: 2,
+    y: Object.fromEntries(Object.entries(y).flatMap(([k, v]) => {
+      const n = Number(k.slice(4));
+      return [[k, v], [`std_${n + 8}`, Number((v + [-0.1, 0.4, -0.2, -0.3, 0.3, -0.3, 0.2, 0.4][n - 1]).toFixed(1))]];
+    })),
+    responseName: '접착 강도',
+    responseUnit: 'N/cm',
+    pooledKeys: ['ABC', 'AB', 'BC'],
+    optimizer: { goal: 'maximize', targetVal: 50, lowerBound: 35, upperBound: 50, selectedCoded: [], fixedFactors: { C: { fixed: true, codedVal: 1 } } },
+    confirmation: { count: 5, values: [] },
+    reportTitle: '접착 강도 강건 조건 실험 보고서',
+  });
+}
+
 export const DEMO_PROJECTS = [
   { id: 'demo_film', label: '필름 접착강도 (2³ × 2반복, 목표 49 kgf)', note: '기본 사례. 순차 풀링과 망목 최적화, 재현 실험 30회까지 들어 있습니다.', create: createSampleFilmProject },
   { id: 'demo_reaction_curvature', label: '반응 수율 곡률 확인 (2³ + 중심점 4)', note: '중심점이 모서리보다 높아 곡률(Ct Pt)이 유의하게 나옵니다.', create: createReactionCurvatureDemo },
   { id: 'demo_smt_screening', label: 'SMT 솔더 두께 선별 (2⁴ 단일 반복)', note: '반복 없이 16회로 인자를 고르고, 고차 항을 풀링해 오차를 만듭니다.', create: createSmtScreeningDemo },
+  { id: 'demo_injection_length', label: '사출 하우징 길이 (2⁴ + 중심점 3)', note: '목표 50.00 mm보다 짧게 나오는 길이를 보압·수지온도로 맞춥니다.', create: createInjectionLengthDemo },
+  { id: 'demo_press_block', label: '프레스 스프링백, 일자 블록 (2³ × 2일)', note: '하루 8회씩 이틀 실험하고, 일자를 범주형 인자로 둬 날짜 영향을 분리합니다.', create: createPressBlockDemo },
+  { id: 'demo_robust_adhesion', label: '접착 강도 강건 조건 (제어 2 × 잡음 1, 2반복)', note: '습도(잡음)가 흔들려도 강도가 덜 변하는 경화온도를 고릅니다.', create: createRobustAdhesionDemo },
   { id: 'demo_gas_categorical', label: '공정 수율, 가스 종류 범주형 (2³)', note: '범주형 인자(N2/O2)가 섞인 실험입니다. 중심점은 쓸 수 없습니다.', create: createDefaultBlankProject },
 ];
 
