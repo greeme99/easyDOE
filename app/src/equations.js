@@ -6,6 +6,8 @@ export function formatCodedEquation(analysis, responseName = 'Y') {
     const sign = t.coef >= 0 ? ' + ' : ' − ';
     eq += `${sign}${Math.abs(t.coef).toFixed(3)}·${t.label}`;
   });
+  const c = analysis.curvature;
+  if (c && !c.isPooled) eq += `${c.coef >= 0 ? ' + ' : ' − '}${Math.abs(c.coef).toFixed(3)}·Ct Pt`;
   return eq;
 }
 

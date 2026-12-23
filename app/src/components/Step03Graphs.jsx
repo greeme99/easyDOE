@@ -7,7 +7,7 @@ export default function Step03Graphs({ project, fullAnalysis, onPrev, onNext }) 
   if (!fullAnalysis) {
     return (
       <div className="doe-card text-center py-12">
-        <p className="text-[#64748b] mb-4">2단계에서 최소 4개 이상의 유효한 측정값을 입력해주세요.</p>
+        <p className="text-[#64748b] mb-4">모든 실험의 측정값이 입력돼야 그래프를 그릴 수 있습니다. 2단계에서 빈 칸을 채워 주세요.</p>
         <button onClick={onPrev} className="doe-btn doe-btn-secondary">← 2단계로 이동</button>
       </div>
     );

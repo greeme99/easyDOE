@@ -3,6 +3,7 @@
 // full & sequential pooled models, Lack-of-Fit ANOVA, residuals, optimizer, and 1-sample t-test + AD normality.
 
 export const FACTOR_SYMBOLS = ['A', 'B', 'C', 'D', 'E'];
+export const CURVATURE_KEY = 'CtPt';
 
 // ==========================================
 // 1. Statistical Distribution Helpers
@@ -166,6 +167,23 @@ export function actualToCodedVal(factor, actual) {
   return ((v - lo) / (hi - lo)) * 2 - 1;
 }
 
+export const hasCategoricalFactor = factors => factors.some(f => f.type === 'categorical');
+
+// 요인점(중심점 제외)이 2^k 조합마다 같은 횟수로 모두 측정됐는지 확인한다.
+// 대비(contrast) 계산은 이 균형 조건에서만 최소제곱 해와 같다.
+export function isCompleteFactorial(factors, runs) {
+  const factorial = runs.filter(r => !r.isCenter);
+  if (factorial.length === 0) return false;
+  if (factorial.some(r => r.y === '' || r.y === null || r.y === undefined || !Number.isFinite(parseFloat(r.y)))) return false;
+  const counts = {};
+  factorial.forEach(r => {
+    const key = factors.map(f => r.coded[f.symbol]).join(',');
+    counts[key] = (counts[key] || 0) + 1;
+  });
+  const values = Object.values(counts);
+  return values.length === (1 << factors.length) && values.every(c => c === values[0]);
+}
+
 export function generateDesignRuns({
   factors,
   replicates = 1,
@@ -178,6 +196,9 @@ export function generateDesignRuns({
   const baseCount = 1 << k;
   const runs = [];
   let stdIdx = 1;
+  // 범주형 인자에는 중간 수준이 없어 중심점을 만들 수 없다.
+  // ponytail: 범주형 수준별 중심점(미니탭 방식)이 필요하면 여기서 수준 조합마다 중심점을 만든다.
+  const nCenter = hasCategoricalFactor(factors) ? 0 : centerPoints;
 
   for (let rep = 1; rep <= replicates; rep++) {
     for (let i = 0; i < baseCount; i++) {
@@ -205,18 +226,14 @@ export function generateDesignRuns({
     }
   }
 
-  for (let c = 1; c <= centerPoints; c++) {
+  for (let c = 1; c <= nCenter; c++) {
     const coded = {};
     const actual = {};
     factors.forEach(f => {
       coded[f.symbol] = 0;
-      if (f.type === 'categorical') {
-        actual[f.symbol] = f.lowVal;
-      } else {
-        const lo = parseFloat(f.lowVal) || 0;
-        const hi = parseFloat(f.highVal) || 0;
-        actual[f.symbol] = Number(((lo + hi) / 2).toFixed(4));
-      }
+      const lo = parseFloat(f.lowVal) || 0;
+      const hi = parseFloat(f.highVal) || 0;
+      actual[f.symbol] = Number(((lo + hi) / 2).toFixed(4));
     });
     const id = `std_${stdIdx}`;
     runs.push({
@@ -254,7 +271,7 @@ export function generateDesignRuns({
 // ==========================================
 export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
   const validRuns = runs.filter(r => r.y !== '' && r.y !== null && Number.isFinite(parseFloat(r.y)));
-  if (validRuns.length < 4) {
+  if (validRuns.length < 4 || !isCompleteFactorial(factors, runs)) {
     return null;
   }
 
@@ -323,8 +340,28 @@ export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
 
   const activeTerms = rawTerms.filter(t => !t.isPooled);
 
-  const modelSS = activeTerms.reduce((s, t) => s + t.ss, 0);
-  const modelDF = activeTerms.length;
+  // 곡률(Ct Pt): 중심점 평균 − 요인점 평균. 요인 효과와 직교하는 1자유도 항 (미니탭과 같은 방식)
+  let curvature = null;
+  if (centerRuns.length > 0 && NFact > 0) {
+    const NC = centerRuns.length;
+    const centerMean = centerRuns.reduce((s, r) => s + parseFloat(r.y), 0) / NC;
+    const coef = centerMean - factMean;
+    curvature = {
+      key: CURVATURE_KEY,
+      label: 'Ct Pt',
+      name: '곡률 (Ct Pt)',
+      coef,
+      centerMean,
+      ss: (NFact * NC * coef * coef) / (NFact + NC),
+      df: 1,
+      seCoef: null,
+      isPooled: pooledKeys.includes(CURVATURE_KEY),
+    };
+  }
+  const curvatureActive = curvature && !curvature.isPooled;
+
+  const modelSS = activeTerms.reduce((s, t) => s + t.ss, 0) + (curvatureActive ? curvature.ss : 0);
+  const modelDF = activeTerms.length + (curvatureActive ? 1 : 0);
 
   const errorDF = totalDF - modelDF;
   const errorSS = Math.max(0, totalSS - modelSS);
@@ -340,6 +377,15 @@ export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
 
   const seCoef = errorDF > 0 && NFact > 0 ? s / Math.sqrt(NFact) : 0;
   const tCrit = errorDF > 0 ? tCriticalTwoSided(alpha, errorDF) : null;
+
+  if (curvature) {
+    const NC = centerRuns.length;
+    curvature.seCoef = errorDF > 0 ? s * Math.sqrt(1 / NFact + 1 / NC) : null;
+    curvature.tVal = curvature.seCoef > 0 ? curvature.coef / curvature.seCoef : null;
+    curvature.fVal = !curvature.isPooled && errorMS > 0 ? curvature.ss / errorMS : null;
+    curvature.pVal = curvature.fVal !== null && errorDF > 0 ? fPValue(curvature.fVal, 1, errorDF) : null;
+    curvature.significant = curvature.pVal !== null && curvature.pVal < alpha;
+  }
 
   const termResults = rawTerms.map(t => {
     const contribution = totalSS > 0 ? (t.ss / totalSS) * 100 : 0;
@@ -392,6 +438,17 @@ export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
       });
     }
   }
+  if (curvatureActive) {
+    orderGroups.push({
+      order: CURVATURE_KEY,
+      label: '곡률 (Curvature)',
+      df: 1,
+      ss: curvature.ss,
+      ms: curvature.ss,
+      fVal: curvature.fVal,
+      pVal: curvature.pVal,
+    });
+  }
 
   const r2 = totalSS > 0 ? (modelSS / totalSS) * 100 : 0;
   const totalMS = totalDF > 0 ? totalSS / totalDF : 0;
@@ -407,6 +464,7 @@ export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
       });
       yHat += t.coef * sign;
     });
+    if (r.isCenter && curvatureActive) yHat += curvature.coef;
     const y = parseFloat(r.y);
     const resid = y - yHat;
     const stdResid = s > 0 ? resid / s : 0;
@@ -452,6 +510,7 @@ export function analyzeDOE({ factors, runs, pooledKeys = [], alpha = 0.05 }) {
     activeTerms: termResults.filter(t => !t.isPooled),
     pooledTerms: termResults.filter(t => t.isPooled),
     orderGroups,
+    curvature,
     observations,
     uncoded: uncodedTerms,
   };
@@ -514,7 +573,7 @@ export function buildPoolingSteps({ factors, runs, history = [], alpha = 0.05 })
     const row = {
       round: h.round ?? i + 1,
       term: h.term,
-      pBefore: h.pBefore ?? prevTerm?.pVal ?? null,
+      pBefore: prevTerm?.pVal ?? h.pBefore ?? null,
       dfBefore: before?.errorDF ?? h.dfBefore,
       dfAfter: after?.errorDF ?? h.dfAfter,
       ssBefore: before?.errorSS ?? null,
@@ -867,9 +926,9 @@ export function createSampleFilmProject() {
     alpha: 0.05,
     pooledKeys: ['AC', 'BC', 'ABC'],
     poolingHistory: [
-      { round: 1, term: 'ABC', pBefore: 0.88, dfBefore: 8, dfAfter: 9 },
-      { round: 2, term: 'BC', pBefore: 0.72, dfBefore: 9, dfAfter: 10 },
-      { round: 3, term: 'AC', pBefore: 0.61, dfBefore: 10, dfAfter: 11 },
+      { round: 1, term: 'ABC', pBefore: 0.790, dfBefore: 8, dfAfter: 9 },
+      { round: 2, term: 'BC', pBefore: 0.778, dfBefore: 9, dfAfter: 10 },
+      { round: 3, term: 'AC', pBefore: 0.517, dfBefore: 10, dfAfter: 11 },
     ],
     optimizer: {
       goal: 'target',
