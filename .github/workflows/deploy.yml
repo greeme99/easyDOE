@@ -39,6 +39,11 @@ jobs:
           mkdir -p deploy
           cp -r app/dist/. deploy/
           touch deploy/.nojekyll
+          # gh-pages 브랜치에는 앱 소스(app/)가 없어 Vercel 빌드가 실패한다.
+          # 이 브랜치의 Vercel 자동 배포를 끈다(Root Directory가 app이므로 app/vercel.json을 읽는다).
+          mkdir -p deploy/app
+          echo '{"git":{"deploymentEnabled":false}}' > deploy/app/vercel.json
+          cp deploy/app/vercel.json deploy/vercel.json
 
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
